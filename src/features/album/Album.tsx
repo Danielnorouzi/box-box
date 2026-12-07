@@ -34,7 +34,7 @@ function Tickets() {
         {open && (
           <motion.div className="ticket-view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setOpen(null)}>
             <motion.div initial={{ y: 30, scale: 0.96 }} animate={{ y: 0, scale: 1 }} exit={{ y: 20, opacity: 0 }} transition={{ ease, duration: 0.35 }} onClick={e => e.stopPropagation()}>
-              <TicketFace w={open} stub={false} torn />
+              <TicketFace w={open} stub={false} torn stamped />
               <button className="btn btn-ghost" onClick={() => setOpen(null)}>Close</button>
             </motion.div>
           </motion.div>

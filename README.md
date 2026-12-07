@@ -18,12 +18,12 @@ Add `?preview#car` (or `#driver`, `#trophy`, `#podium`, `#cabinet`) in dev to in
 ## The loop
 
 1. **Garage**: pick a 2026 Grand Prix and a lap count. Study minutes per lap = real lap seconds ÷ 30 (Spa ≈ 3.6 min, Monaco ≈ 2.5 min); total time shows before you start.
-2. **Ticket**: a race ticket with the circuit's real grandstand names, gate, row, seat, serial, QR and hologram strip. Drag down the perforation to tear; the stub goes to the album.
+2. **Ticket**: arrives in a sealed race-day wallet. Open it and the ticket slides out: security printing (guilloche, microtext, a foil strip that shifts with device tilt), the circuit's real grandstand names, a seat map, QR and barcode. Drag down the perforation to tear (paper sound, haptics); the stub flies into the album and the gate stamps the ticket ADMITTED.
 3. **Practice** (optional, 5 min): write the session plan; it appears on the race screen.
 4. **Qualifying** (optional, 5 min focus): sets your grid slot from car, driver and a clean lap. Leaving the app deletes the lap.
 5. **Race**: top-down circuit, 22 rivals plus you, timing tower, sectors, gaps, tyre wear, team radio with sound and haptics.
    - **Tyres**: Soft/Medium/Hard set stint length and a credits multiplier; past the stint the pace falls off a cliff. 10+ lap dry races need one stop.
-   - **Pit stop = break**: the field waits 5 minutes; longer and they race on.
+   - **Pit stop = break**, shown in 3D: the car rolls in on the limiter, jacks lift it and the guns take the old wheels off; it waits on the jacks while you rest with your chosen compound ready. Release fits the wheels, gunners signal, jacks drop, the light goes green and it launches (timed on real stop timings, wheel gun and engine sounds). The field waits 5 minutes; longer and they race on.
    - **Leaving the app**: yellow flag; over 15 s is a strike; 3 strikes or 3 minutes away is a DNF (smoke, car coasts to a stop, DNF on the tower). Retire is two taps.
    - **Overtake Mode**: one charge per 3 clean laps, max 3 uses.
    - **Weather**: per-circuit rain chance; wet races are chaotic, use intermediates and pay +25% credits.

@@ -187,3 +187,41 @@ export function pitEngine(kind: 'limiter' | 'launch') {
   const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.05); g.gain.setValueAtTime(0.2, t + dur - 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(lp).connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
 }
+
+/** Paper tearing: a burst of crackly, high-passed noise. `amount` 0..1 scales loudness. */
+export function paperTear(amount = 0.5) {
+  const c = unlock();
+  if (!c) return;
+  const t = c.currentTime;
+  const len = 0.07 + amount * 0.05;
+  const b = c.createBuffer(1, Math.floor(c.sampleRate * len), c.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.25 ? 1 : 0.25); // crackle
+  const n = c.createBufferSource(); n.buffer = b;
+  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1800 + Math.random() * 1500;
+  const g = c.createGain(); g.gain.setValueAtTime(0.06 + amount * 0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  n.connect(hp).connect(g).connect(c.destination); n.start(t);
+}
+
+/** Rubber stamp landing on paper. */
+export function stampThud() {
+  const c = unlock();
+  if (!c) return;
+  const t = c.currentTime;
+  const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(220, t); o.frequency.exponentialRampToValueAtTime(60, t + 0.09);
+  const g = c.createGain(); g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.16);
+  paperTear(0.2);
+}
+
+/** Envelope flap: a soft paper swish. */
+export function paperSwish() {
+  const c = unlock();
+  if (!c) return;
+  const t = c.currentTime;
+  const n = c.createBufferSource(); n.buffer = noiseBuffer(c, 0.35);
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.7;
+  bp.frequency.setValueAtTime(900, t); bp.frequency.exponentialRampToValueAtTime(3500, t + 0.3);
+  const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+  n.connect(bp).connect(g).connect(c.destination); n.start(t);
+}
