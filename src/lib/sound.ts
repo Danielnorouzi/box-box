@@ -144,3 +144,46 @@ export function corkPop() {
   const ng = c.createGain(); ng.gain.setValueAtTime(0.0001, t + 0.05); ng.gain.exponentialRampToValueAtTime(0.08, t + 0.15); ng.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
   n.connect(hp).connect(ng).connect(c.destination); n.start(t + 0.05);
 }
+
+/** Wheel gun: a short, rattly burst, like the real pneumatic guns. */
+export function wheelGun(pan = 0) {
+  const c = unlock();
+  if (!c) return;
+  const t = c.currentTime;
+  const n = c.createBufferSource(); n.buffer = noiseBuffer(c, 0.32);
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 3200; bp.Q.value = 2.5;
+  const am = c.createGain(); // 60 Hz rattle
+  const lfo = c.createOscillator(); lfo.frequency.value = 62; const lg = c.createGain(); lg.gain.value = 0.5;
+  lfo.connect(lg).connect(am.gain); am.gain.value = 0.5;
+  const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+  const p = c.createStereoPanner ? c.createStereoPanner() : null;
+  if (p) p.pan.value = pan;
+  n.connect(bp).connect(am).connect(g);
+  (p ? g.connect(p).connect(c.destination) : g.connect(c.destination));
+  n.start(t); lfo.start(t); lfo.stop(t + 0.32);
+}
+
+/** Jack lowering: a soft mechanical thud. */
+export function jackThud() {
+  const c = unlock();
+  if (!c) return;
+  const t = c.currentTime;
+  const o = c.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(45, t + 0.18);
+  const g = c.createGain(); g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.25);
+}
+
+/** Pit lane: engine on the limiter (arrival) or a full-throttle launch (release). */
+export function pitEngine(kind: 'limiter' | 'launch') {
+  const c = unlock();
+  if (!c) return;
+  const t = c.currentTime;
+  const dur = kind === 'launch' ? 1.6 : 1.5;
+  const o = c.createOscillator(); o.type = 'sawtooth';
+  const f = o.frequency;
+  if (kind === 'launch') { f.setValueAtTime(110, t); f.exponentialRampToValueAtTime(380, t + 1.2); }
+  else { f.setValueAtTime(150, t); f.linearRampToValueAtTime(140, t + 1.1); f.exponentialRampToValueAtTime(70, t + 1.5); }
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = kind === 'launch' ? 2400 : 1100;
+  const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.2, t + 0.05); g.gain.setValueAtTime(0.2, t + dur - 0.4); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(lp).connect(g).connect(c.destination); o.start(t); o.stop(t + dur + 0.05);
+}

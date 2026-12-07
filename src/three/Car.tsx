@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { loft, plate, rod, tyre, wing } from './geom';
+import { loft, plate, rod, wing } from './geom';
+import { FRONT_X, REAR_X, TRACK, WHEELS, Wheel, wheelRadius } from './Wheel';
 import { carbon, helmetMap, numberDecal } from './textures';
 import type { Helmet, TyreId } from '../types';
-import { TYRES } from '../config/balance';
 
 interface Props {
   primary: string;
@@ -12,10 +12,11 @@ interface Props {
   helmet: Helmet;
   tyre?: TyreId;
   seg?: number;
+  hideWheels?: boolean; // the pit stop renders its own wheels so they can come off
 }
 
 // Units ≈ metres. +x is forward, +y up, z across. Front axle x = 1.75, rear x = −1.85.
-const FRONT_X = 1.75, REAR_X = -1.85, TRACK = 0.8;
+
 
 function useGeometries(seg: number) {
   return useMemo(() => {
@@ -59,8 +60,6 @@ function useGeometries(seg: number) {
     const rwFlap = wing(0.18, 1.02, 0.06, 0.1);
     const rwEnd = plate([[-1.9, 0.42], [-2.42, 0.42], [-2.42, 1.0], [-2.0, 1.04], [-1.9, 0.86]], 0.014);
     const beam = wing(0.16, 0.9, 0.08, 0.05);
-    const tf = tyre(0.36, 0.3, 0.24, ring + 8);
-    const tr = tyre(0.37, 0.4, 0.24, ring + 8);
     const halo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
       [-0.28, 0.66, 0.27], [-0.05, 0.8, 0.26], [0.25, 0.83, 0.17], [0.43, 0.82, 0], [0.25, 0.83, -0.17], [-0.05, 0.8, -0.26], [-0.28, 0.66, -0.27],
     ].map(p => new THREE.Vector3(...p))), 48, 0.028, 10);
@@ -73,40 +72,19 @@ function useGeometries(seg: number) {
       }
       arms.push(rod([0.55, 0.6, side * 0.3], [0.6, 0.64, side * 0.45], 0.01));
     }
-    return { tub, cover, pod, floor, diffuser, fin, fwMain, fwFlap, fwEnd, rwMain, rwFlap, rwEnd, beam, tf, tr, halo, pillar, arms };
+    return { tub, cover, pod, floor, diffuser, fin, fwMain, fwFlap, fwEnd, rwMain, rwFlap, rwEnd, beam, halo, pillar, arms };
   }, [seg]);
 }
 
-export function Car({ primary, secondary, number, helmet, tyre: compound = 'medium', seg = 40 }: Props) {
+export function Car({ primary, secondary, number, helmet, tyre: compound = 'medium', seg = 40, hideWheels = false }: Props) {
   const G = useGeometries(seg);
   const carbonTex = useMemo(() => carbon(), []);
   const helmetTex = useMemo(() => helmetMap(helmet, number), [helmet, number]);
   const num = useMemo(() => numberDecal(number, '#ffffff', 'rgba(0,0,0,0.6)'), [number]);
-  const stripe = TYRES[compound].color;
 
   const paint = <meshPhysicalMaterial color={primary} metalness={0.25} roughness={0.28} clearcoat={1} clearcoatRoughness={0.08} />;
   const paint2 = <meshPhysicalMaterial color={secondary} metalness={0.25} roughness={0.3} clearcoat={1} clearcoatRoughness={0.1} />;
   const cf = <meshStandardMaterial map={carbonTex} color="#ffffff" roughness={0.45} metalness={0.35} />;
-  const rubber = <meshStandardMaterial color="#121214" roughness={0.92} metalness={0} />;
-
-  const wheel = (x: number, side: number, rear: boolean) => (
-    <group key={`${x}${side}`} position={[x, rear ? 0.37 : 0.36, side * TRACK]}>
-      <mesh geometry={rear ? G.tr : G.tf} castShadow>{rubber}</mesh>
-      {/* compound band on the sidewall, like the real tyres */}
-      <mesh position={[0, 0, side * (rear ? 0.19 : 0.145)]}>
-        <torusGeometry args={[(rear ? 0.37 : 0.36) * 0.82, 0.012, 6, 48]} />
-        <meshStandardMaterial color={stripe} roughness={0.5} />
-      </mesh>
-      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, side * 0.02]}>
-        <cylinderGeometry args={[0.235, 0.235, rear ? 0.34 : 0.26, 32]} />
-        <meshStandardMaterial color="#2d3036" metalness={0.85} roughness={0.32} />
-      </mesh>
-      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, side * (rear ? 0.18 : 0.14)]}>
-        <cylinderGeometry args={[0.05, 0.05, 0.03, 16]} />
-        <meshStandardMaterial color={secondary} metalness={0.6} roughness={0.3} />
-      </mesh>
-    </group>
-  );
 
   return (
     <group>
@@ -170,10 +148,11 @@ export function Car({ primary, secondary, number, helmet, tyre: compound = 'medi
           <meshStandardMaterial map={num} transparent roughness={0.3} polygonOffset polygonOffsetFactor={-4} />
         </mesh>
       ))}
-      {wheel(FRONT_X, 1, false)}
-      {wheel(FRONT_X, -1, false)}
-      {wheel(REAR_X, 1, true)}
-      {wheel(REAR_X, -1, true)}
+      {!hideWheels && WHEELS.map(w => (
+        <group key={w.id} position={[w.x, wheelRadius(w.rear), w.side * TRACK]}>
+          <Wheel rear={w.rear} side={w.side} compound={compound} accent={secondary} seg={seg} />
+        </group>
+      ))}
     </group>
   );
 }
