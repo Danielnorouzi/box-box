@@ -22,6 +22,13 @@ Project skills live in `.claude/skills/`. Use them in this order:
      Procedural models are fine where they reach that bar; otherwise use a .glb model (Meshy text/image-to-3D,
      MakeHuman export, or a CC0/CC-BY model), compressed with Draco or meshopt and lazy-loaded, with credits in README.
    - Keep helmet and suit colours customisable (tint the suit and helmet materials from the driver's colours).
+   - The car should look like a real modern F1 car (2026-style proportions, real-looking floor, wings, halo, suspension,
+     wheels and tyres, believable materials: carbon, paint, rubber, metal), not a toy. Same options as the driver:
+     procedural where it reaches that bar, otherwise a .glb model. Generic invented liveries only: no real team liveries,
+     sponsors or logos. The team colours, race number and tyre compound must still change on the model.
+   - Car parts on the Car R&D screen should look like real components: detailed renders of the actual part
+     (from the car model or a part model) or proper technical cutaway drawings, not simple boxes and lines.
+     Each part should visibly improve as its level goes up.
 
 ## Things Daniel has said read as AI-made (avoid)
 
@@ -38,5 +45,6 @@ section eyebrows.
 
 - No official F1 logos or team logos; team names only.
 - Drivers are generic, invented people: realistic is good, but no driver may look like a real F1 driver.
+- Cars are generic too: realistic is good, but no car may copy a real team's car or livery.
 - Every screen works at 360px wide; touch targets at least 44px.
 - `npm run build` and `npm run lint` must pass.
