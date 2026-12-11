@@ -30,6 +30,10 @@ export default function App() {
   useEffect(() => { if (hydrated) useRace.getState().settle(); }, [hydrated]);
   useEffect(() => { document.body.classList.toggle('race-on', !!active); }, [active]);
 
+  // Each new screen opens at the top, not at the previous screen's scroll position.
+  const screenId = `${!!driver}|${!!active}|${s.viewingResultId ?? ''}|${weekend?.id ?? ''}|${tab}`;
+  useEffect(() => { window.scrollTo(0, 0); }, [screenId]);
+
   const synced = useRef(-1);
   useEffect(() => {
     if (!hydrated || synced.current === s.history.length) return;
