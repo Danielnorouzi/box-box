@@ -129,6 +129,8 @@ export interface Settings {
   haptics: boolean;
   wakeLock: boolean;
   quality: 'auto' | 'high' | 'low';
+  raceAudio?: 'off' | 'onboard' | 'trackside';
+  mapView?: 'follow' | 'overview';
   syncUrl: string;
   syncKey: string;
 }
