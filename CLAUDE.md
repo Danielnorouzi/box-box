@@ -17,8 +17,11 @@ Project skills live in `.claude/skills/`. Use them in this order:
      running, `python .claude/skills/design-craft/scripts/look.py check http://localhost:4173/`. Open the screenshots and look.
 3. **Taste check: `frontend-design`.** Use it for ideas on type, colour and motion, but `design-craft` and the existing
    system win where they conflict.
-4. **3D: `react-three-fiber`.** For anything in `src/three/`. Models are procedural (built in code, no downloads);
-   keep the phone quality tier in `src/three/quality.ts` working.
+4. **3D: `react-three-fiber`.** For anything in `src/three/`. Keep the phone quality tier in `src/three/quality.ts` working.
+   - Drivers should look like real human beings (realistic body, proportions, race suit), not stick or capsule figures.
+     Procedural models are fine where they reach that bar; otherwise use a .glb model (Meshy text/image-to-3D,
+     MakeHuman export, or a CC0/CC-BY model), compressed with Draco or meshopt and lazy-loaded, with credits in README.
+   - Keep helmet and suit colours customisable (tint the suit and helmet materials from the driver's colours).
 
 ## Things Daniel has said read as AI-made (avoid)
 
@@ -33,6 +36,7 @@ section eyebrows.
 
 ## Constraints
 
-- No official F1 logos, team logos or driver likenesses. Team names only.
+- No official F1 logos or team logos; team names only.
+- Drivers are generic, invented people: realistic is good, but no driver may look like a real F1 driver.
 - Every screen works at 360px wide; touch targets at least 44px.
 - `npm run build` and `npm run lint` must pass.
