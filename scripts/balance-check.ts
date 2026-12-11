@@ -5,7 +5,7 @@ const QUALI_MIN = 5;
 import { RND } from '../src/config/balance';
 import { deriveClock } from '../src/sim/clock';
 import { needsStop, qualify, standings, overtakeCharges } from '../src/sim/race';
-import { AREAS, contractOffers, creditsFor, rndCost, rndGain, dayKey } from '../src/sim/progression';
+import { PARTS, contractOffers, creditsFor, partCost, partGain, emptyLevels, dayKey } from '../src/sim/progression';
 import { raceConfig, lapMsFor, weatherFor, type CareerSnapshot } from '../src/sim/setup';
 import { pointsFor } from '../src/config/balance';
 import type { ActivityEntry, RaceEvent, RaceResult } from '../src/types';
@@ -15,7 +15,7 @@ const SESSION_MIN = Number(process.env.SESSION ?? 45);
 const MAX_H = 260;
 
 function run(seed: number) {
-  const career: CareerSnapshot = { teamId: 'kestrel', rnd: { aero: 0, pu: 0, chassis: 0, reliability: 0 }, activity: [], archetype: 'racer', wetRaceXp: 0, code: 'YOU', number: 7 };
+  const career: CareerSnapshot = { teamId: 'kestrel', rnd: emptyLevels(), activity: [], archetype: 'racer', wetRaceXp: 0, code: 'YOU', number: 7 };
   let credits = 0, spentSeason = 0, hours = 0, day = 0;
   const results: RaceResult[] = [];
   const hit: Record<string, number | null> = { points: null, podium: null, win: null, contention: null };
@@ -59,22 +59,24 @@ function run(seed: number) {
     credits += cr.total;
     if (weather === 'rain') career.wetRaceXp += (c.focusMs / 60_000) * 0.5;
     hours += focusMs / 3_600_000;
+    (career as { studyMin?: number }).studyMin = hours * 60;
     results.unshift({ position: pos, status: 'finished' } as RaceResult);
     // Spend: best gain per credit first.
     for (;;) {
-      let best: { k: typeof AREAS[number]; v: number; cost: number } | null = null;
-      for (const k of AREAS) {
+      let best: { k: typeof PARTS[number]; v: number; cost: number } | null = null;
+      for (const k of PARTS) {
         const lv = career.rnd[k];
         if (lv >= RND.maxLevel) continue;
-        const cost = rndCost(lv);
-        const gain = k === 'reliability' ? 0.0006 * Math.exp(-0.2 * lv) : rndGain(k, lv + 1) - rndGain(k, lv);
+        const cost = partCost(k, lv);
+        const gain = k === 'gearbox' || k === 'cooling' ? 0.00025 * Math.exp(-0.3 * lv) : partGain(k, lv + 1) - partGain(k, lv);
         if (!best || gain / cost > best.v) best = { k, v: gain / cost, cost };
       }
       if (!best || best.cost > credits || spentSeason + best.cost > RND.seasonCap) break;
       credits -= best.cost; spentSeason += best.cost; career.rnd[best.k]++;
     }
     const offers = contractOffers(career.teamId, hours, results, []);
-    if (offers.length) { career.teamId = offers[offers.length - 1].team; teams.push(`${career.teamId}@${hours.toFixed(0)}h`); }
+    // Tech stays with the team: a new contract means a new, undeveloped car.
+    if (offers.length) { career.teamId = offers[offers.length - 1].team; career.rnd = emptyLevels(); teams.push(`${career.teamId}@${hours.toFixed(0)}h`); }
     if (pos <= 10 && hit.points === null) hit.points = hours;
     if (pos <= 3 && hit.podium === null) hit.podium = hours;
     if (pos === 1 && hit.win === null) hit.win = hours;

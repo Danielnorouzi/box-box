@@ -1,28 +1,33 @@
 import { CREDITS, DRIVER, LADDER, LADDER_FORM_RACES, RND, TEAM_DEFICIT } from '../config/balance';
-import type { ActivityEntry, ActivityId, Archetype, RaceResult, RndArea, SkillId, TeamId } from '../types';
+import type { ActivityEntry, ActivityId, Archetype, PartId, RaceResult, SkillId, TeamId } from '../types';
 
 export const SKILLS = Object.keys(DRIVER.skills) as SkillId[];
-export const AREAS = Object.keys(RND.areas) as RndArea[];
-export type RndLevels = Record<RndArea, number>;
+export const PARTS = Object.keys(RND.parts) as PartId[];
+export type RndLevels = Record<PartId, number>;
+export const emptyLevels = (): RndLevels => Object.fromEntries(PARTS.map(p => [p, 0])) as RndLevels;
 
-// ───────── Car R&D ─────────
-
-/** Diminishing returns: each level adds less than the last. Returns 0..1 of the area's max. */
-export const rndFrac = (area: RndArea, level: number) => 1 - Math.exp(-RND.areas[area].rate * level);
-export const rndGain = (area: RndArea, level: number) => RND.areas[area].max * rndFrac(area, level);
+/** Diminishing returns: 0..1 of the part's maximum effect at this level. */
+export const partFrac = (part: PartId, level: number) => 1 - Math.exp(-RND.parts[part].rate * level);
+/** How much this circuit rewards the part: power parts at fast tracks, downforce parts at twisty ones. */
+export const leanWeight = (part: PartId, power = 0.5) =>
+  RND.parts[part].lean === 'power' ? 0.5 + power : RND.parts[part].lean === 'downforce' ? 1.5 - power : 1;
+export const partGain = (part: PartId, level: number, power = 0.5) => RND.parts[part].max * partFrac(part, level) * leanWeight(part, power);
 /** Rising costs: the price of buying `level + 1`. */
-export const rndCost = (level: number) => Math.round(RND.baseCost * RND.costGrowth ** level);
+export const partCost = (part: PartId, level: number) => Math.round(RND.baseCost * RND.parts[part].cost * RND.costGrowth ** level);
 
-export function carPace(team: TeamId, levels: RndLevels) {
-  return -TEAM_DEFICIT[team] + AREAS.reduce((a, k) => a + rndGain(k, levels[k]), 0);
+/** Your car's development on top of the team's base. `power` is the circuit's character (0..1). */
+export function carPace(team: TeamId, levels: RndLevels, power = 0.5) {
+  return -TEAM_DEFICIT[team] + PARTS.reduce((a, k) => a + partGain(k, levels[k] ?? 0, power), 0);
 }
+export const reliabilityOf = (levels: RndLevels) => (partFrac('gearbox', levels.gearbox ?? 0) + partFrac('cooling', levels.cooling ?? 0)) / 2;
 
 // ───────── Driver ─────────
 
 export const skillFrom = (xp: number, skill: SkillId) => 1 - Math.exp(-Math.max(0, xp) / DRIVER.skills[skill].scale);
 
-export function skillXp(log: ActivityEntry[], archetype: Archetype, wetRaceXp: number): Record<SkillId, number> {
+export function skillXp(log: ActivityEntry[], archetype: Archetype, wetRaceXp: number, studyMin = 0): Record<SkillId, number> {
   const xp: Record<SkillId, number> = { fitness: 0, consistency: 0, racecraft: 0, reflexes: 0, wet: wetRaceXp };
+  for (const k of SKILLS) xp[k] += studyMin * (DRIVER.studyXpPerMin[k] ?? 0);
   for (const e of log) xp[DRIVER.activities[e.activity].skill as SkillId] += e.counted;
   const boost = DRIVER.archetypes[archetype].boost as Partial<Record<SkillId, number>>;
   for (const k of SKILLS) xp[k] += boost[k] ?? 0;

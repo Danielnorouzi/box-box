@@ -1,5 +1,5 @@
 import type { RaceConfig, TeamId, TyreId } from '../types';
-import { DRIVER, GRID, OVERTAKE, PIT, RIVAL_DEV, RIVALS, TEAM_DEFICIT, TYRES, TYRE_RULES, WEATHER, RND } from '../config/balance';
+import { DRIVER, FORM, GRID, OVERTAKE, PIT, PIT_SCALE, RIVAL_DEV, RIVAL_TYRES, RIVALS, TEAM_DEFICIT, TEAM_LEAN, TRACK_POWER, TYRES, TYRE_RULES, WEATHER, RND } from '../config/balance';
 import { TEAMS, markerColor } from '../data/teams';
 import { trackOf } from '../data/tracks';
 import { hash, rng } from './rng';
@@ -41,6 +41,30 @@ const gauss = (r: () => number) => {
 };
 
 export const needsStop = (cfg: Pick<RaceConfig, 'laps' | 'weather'>) => cfg.weather === 'dry' && cfg.laps >= TYRE_RULES.mandatoryStopLaps;
+
+/** Laps lost in the pit lane, scaled to race length: the field is closer in a short race, so is the cost. */
+export function pitLossLaps(cfg: Pick<RaceConfig, 'laps' | 'trackId'>) {
+  const t = trackOf(cfg.trackId);
+  // Short races don't need a stop; a break there is a quick splash through the pit lane.
+  const floor = cfg.laps < TYRE_RULES.mandatoryStopLaps ? PIT_SCALE.shortRace : PIT_SCALE.min;
+  const scale = Math.max(floor, Math.min(1, cfg.laps / t.laps));
+  return ((PIT.lossS * 1000) / t.refLapMs) * scale;
+}
+
+/**
+ * A team's car on this weekend, relative to neutral. Not a fixed ranking: the base gap is shifted by
+ * how well the car suits this circuit (power vs downforce), the team's form this weekend, and how its
+ * development is going this season (some teams improve a lot, some stall).
+ */
+export function teamOnTheDay(team: TeamId, cfg: Pick<RaceConfig, 'trackId' | 'roundId' | 'seasonProgress'> & { season?: number }) {
+  const season = cfg.season ?? 1;
+  const power = TRACK_POWER[cfg.trackId] ?? 0.5;
+  const teamKey = [...team].reduce((a, c) => a + c.charCodeAt(0), 0);
+  const roundKey = [...cfg.roundId].reduce((a, c) => a + c.charCodeAt(0), 0);
+  const devMult = 1 + (rng(hash(season, teamKey, 31))() * 2 - 1) * FORM.devSpread;
+  const form = gauss(rng(hash(season, teamKey, roundKey))) * FORM.roundSd;
+  return -TEAM_DEFICIT[team] + RIVAL_DEV[team] * devMult * cfg.seasonProgress + TEAM_LEAN[team] * (power - 0.5) * FORM.leanEffect + form;
+}
 export const stintLaps = (tyre: TyreId, laps: number) => Math.max(2, Math.round(TYRES[tyre].stint * Math.max(laps, 12)));
 
 const cache = new Map<string, Car[]>();
@@ -59,10 +83,10 @@ export function buildField(cfg: RaceConfig): Car[] {
       const [a, b] = RIVALS.pitLapWindow;
       rivals.push({
         code: d.code, name: d.name, number: d.number, teamId: t.id, color: markerColor(t), isYou: false,
-        pace: 1 - TEAM_DEFICIT[t.id] + RIVAL_DEV[t.id] * cfg.seasonProgress + (r() - 0.5) * RIVALS.driverSpread + gauss(r) * RIVALS.raceForm,
+        pace: 1 + teamOnTheDay(t.id, cfg) + (r() - 0.5) * RIVALS.driverSpread + gauss(r) * RIVALS.raceForm,
         wet: r(),
         wobble: [0.002 + r() * 0.003, 0.08 + r() * 0.12, r() * Math.PI * 2],
-        pitAt: needsStop(cfg) ? cfg.laps * (a + r() * (b - a)) : null,
+        pitAt: cfg.weather === 'dry' && cfg.laps >= PIT_SCALE.rivalStopLaps ? cfg.laps * (a + r() * (b - a)) : null,
         dnfAt: dnf ? 1 + r() * (cfg.laps - 1.5) : null,
         errorRate: RIVALS.errorChancePerLap * (0.5 + r()),
       });
@@ -103,7 +127,7 @@ export function qualify(cfg: Omit<RaceConfig, 'gridSlot'>, aborted: boolean) {
   const fieldPaces: number[] = [];
   for (const t of TEAMS) t.drivers.forEach((_, i) => {
     if (t.id === cfg.teamId && i === 1) return;
-    fieldPaces.push(qualiPace(1 - TEAM_DEFICIT[t.id] + RIVAL_DEV[t.id] * cfg.seasonProgress + (r() - 0.5) * RIVALS.driverSpread, cfg as RaceConfig, r));
+    fieldPaces.push(qualiPace(1 + teamOnTheDay(t.id, cfg) + (r() - 0.5) * RIVALS.driverSpread, cfg as RaceConfig, r));
   });
   const mine = 1 + cfg.you.carPace + yourDriverPace(cfg) + cfg.you.skills.reflexes * DRIVER.effects.reflexesQuali + gauss(r) * 0.0018;
   const grid = aborted ? fieldPaces.length + 1 : 1 + fieldPaces.filter(p => p > mine).length;
@@ -158,9 +182,10 @@ function yourDistance(cfg: RaceConfig, c: ClockState, laps: Lap[]) {
   });
   d += cfg.you.skills.reflexes * DRIVER.effects.reflexesStart * Math.min(1, focusLaps);
   const stops = c.stops.length;
-  d -= (stops * PIT.lossS * 1000 + stops * PIT.extraLossVarS * 1000 * (1 - cfg.you.reliability)) / ref;
+  const scale = pitLossLaps(cfg) / ((PIT.lossS * 1000) / ref);
+  d -= stops * (pitLossLaps(cfg) + (PIT.extraLossVarS * 1000 * (1 - cfg.you.reliability) * scale) / ref);
   d -= (cfg.gridSlot - 1) * GRID.gapLaps;
-  if (c.phase === 'finished' && needsStop(cfg) && stops === 0) d -= (TYRE_RULES.missedStopPenaltyS * 1000) / ref;
+  if (c.phase === 'finished' && needsStop(cfg) && stops === 0) d -= ((TYRE_RULES.missedStopPenaltyS * 1000) / ref) * scale;
   return d;
 }
 
@@ -173,12 +198,16 @@ function rivalDistance(cfg: RaceConfig, car: Car, simMs: number) {
   const r = rng(hash(cfg.seed, 202, car.number));
   const rate = car.errorRate * (cfg.weather === 'rain' ? WEATHER.rainErrorMult : 1);
   for (let i = 0; i < Math.floor(stopX); i++) if (r() < rate) d -= RIVALS.errorCostLaps;
-  const ref = trackOf(cfg.trackId).refLapMs;
-  if (car.pitAt !== null && stopX > car.pitAt) d -= (PIT.lossS * 1000) / ref;
+  if (car.pitAt !== null && stopX > car.pitAt) d -= pitLossLaps(cfg);
+  // Tyre wear: pace fades through each stint and recovers after the stop, so stopping early can undercut.
+  const W = RIVAL_TYRES.wearPerLap;
+  const stint = (from: number, to: number, len: number) => { const k = Math.max(0, to - from); return W * (0.5 * k * k - (len / 2) * k); };
+  if (car.pitAt === null) d -= stint(0, stopX, cfg.laps);
+  else { d -= stint(0, Math.min(stopX, car.pitAt), car.pitAt); if (stopX > car.pitAt) d -= stint(car.pitAt, stopX, cfg.laps - car.pitAt); }
   return d - (car.gridSlot - 1) * GRID.gapLaps;
 }
 
-export function standings(cfg: RaceConfig, c: ClockState): { rows: Row[]; laps: Lap[] } {
+export function standings(cfg: RaceConfig, c: ClockState): { rows: Row[]; laps: Lap[]; projected: number | null } {
   const field = buildField(cfg);
   const laps = yourLaps(cfg, c);
   const refS = trackOf(cfg.trackId).refLapMs / 1000;
@@ -206,7 +235,12 @@ export function standings(cfg: RaceConfig, c: ClockState): { rows: Row[]; laps: 
     dnf: r.dnf,
     inPit: r.inPit,
   }));
-  return { rows, laps };
+  // Projected order once every car has made the stops it still owes: what the pit wall actually watches.
+  const owes = (car: Car, d: number) => (car.isYou ? (needsStop(cfg) && c.stops.length === 0 ? pitLossLaps(cfg) : 0)
+    : car.pitAt !== null && c.simMs / cfg.lapMs <= car.pitAt ? pitLossLaps(cfg) : 0) + 0 * d;
+  const proj = raw.filter(r => !r.dnf).map(r => ({ you: r.car.isYou, d: r.distance - owes(r.car, r.distance) })).sort((a, b) => b.d - a.d);
+  const projected = c.phase === 'grid' ? null : proj.findIndex(r => r.you) + 1 || null;
+  return { rows, laps, projected };
 }
 
 /** Overtake Mode charges: one per N consecutive laps without a strike, capped, minus those used. */

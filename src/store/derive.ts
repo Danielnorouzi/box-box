@@ -1,9 +1,11 @@
 import { RND, pointsFor, OVERTAKE } from '../config/balance';
 import { RACES, roundById } from '../data/calendar';
-import type { ActivityEntry, Contract, PlayerDriver, RaceResult, RndArea, TeamId, Weekend } from '../types';
-import { AREAS, contractOffers, skillLevels, skillXp, studyStreak, type RndLevels } from '../sim/progression';
+import type { ActivityEntry, Contract, PartId, PlayerDriver, RaceResult, RndArea, TeamId, Weekend } from '../types';
+import { PARTS, contractOffers, emptyLevels, skillLevels, skillXp, studyStreak, type RndLevels } from '../sim/progression';
 
-export interface Purchase { id: string; t: number; area: RndArea; level: number; cost: number; season: number }
+/** An R&D upgrade. It belongs to the team that built it; `area` marks pre-parts purchases, which are refunded. */
+export interface Purchase { id: string; t: number; part?: PartId; team?: TeamId; area?: RndArea; level: number; cost: number; season: number }
+const live = (p: Purchase) => !!p.part;
 
 /** The parts of state that sync. Everything else is derived from these logs. */
 export interface Ledger {
@@ -20,9 +22,10 @@ export interface Ledger {
 export const teamOf = (l: Pick<Ledger, 'contracts'>): TeamId =>
   [...l.contracts].sort((a, b) => b.t - a.t)[0]?.team ?? 'kestrel';
 
-export function rndLevels(l: Pick<Ledger, 'purchases'>): RndLevels {
-  const lv: RndLevels = { aero: 0, pu: 0, chassis: 0, reliability: 0 };
-  for (const p of l.purchases) lv[p.area] = Math.max(lv[p.area], p.level);
+/** Your development of the current team's car. Upgrades stay with the team: sign elsewhere and you start fresh. */
+export function rndLevels(l: Pick<Ledger, 'purchases' | 'contracts'>, team: TeamId = teamOf(l)): RndLevels {
+  const lv = emptyLevels();
+  for (const p of l.purchases) if (live(p) && (p.team ?? 'kestrel') === team) lv[p.part!] = Math.max(lv[p.part!], p.level);
   return lv;
 }
 
@@ -32,7 +35,7 @@ export function earned(l: Pick<Ledger, 'history' | 'weekends'>) {
   return races + weekends;
 }
 
-export const spent = (l: Pick<Ledger, 'purchases'>) => l.purchases.reduce((a, p) => a + p.cost, 0);
+export const spent = (l: Pick<Ledger, 'purchases'>) => l.purchases.filter(live).reduce((a, p) => a + p.cost, 0);
 export const balance = (l: Pick<Ledger, 'history' | 'weekends' | 'purchases'>) => earned(l) - spent(l);
 
 /** Seasons roll over each time you race the finale. */
@@ -42,7 +45,7 @@ export function seasonNumber(l: Pick<Ledger, 'history'>) {
 }
 export const seasonSpent = (l: Pick<Ledger, 'purchases' | 'history'>) => {
   const s = seasonNumber(l);
-  return l.purchases.filter(p => p.season === s).reduce((a, p) => a + p.cost, 0);
+  return l.purchases.filter(p => live(p) && p.season === s).reduce((a, p) => a + p.cost, 0);
 };
 export const seasonCapLeft = (l: Pick<Ledger, 'purchases' | 'history'>) => RND.seasonCap - seasonSpent(l);
 
@@ -54,8 +57,12 @@ export function wetRaceXp(l: Pick<Ledger, 'history'>) {
   return l.history.filter(r => r.weather === 'rain').reduce((a, r) => a + (r.focusMs / 60_000) * 0.5, 0);
 }
 
+export function driverXp(l: Ledger) {
+  return skillXp(l.activity, l.driver?.archetype ?? 'racer', wetRaceXp(l), studyMs(l) / 60_000);
+}
+
 export function driverSkills(l: Ledger) {
-  return skillLevels(skillXp(l.activity, l.driver?.archetype ?? 'racer', wetRaceXp(l)));
+  return skillLevels(skillXp(l.activity, l.driver?.archetype ?? 'racer', wetRaceXp(l), studyMs(l) / 60_000));
 }
 
 export function offers(l: Ledger) {
@@ -143,4 +150,4 @@ export function passes(l: Pick<Ledger, 'history' | 'weekends'>): Pass[] {
 }
 
 export const roundOf = (r: RaceResult) => roundById(r.roundId);
-export { AREAS, OVERTAKE };
+export { PARTS, OVERTAKE };

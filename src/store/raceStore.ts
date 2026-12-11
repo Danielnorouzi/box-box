@@ -1,19 +1,19 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type {
-  ActiveRace, ActivityId, PlayerDriver, RaceEvent, RaceResult, RndArea, Settings, Tab, TeamId, TyreId, Weekend,
+  ActiveRace, ActivityId, PartId, PlayerDriver, RaceEvent, RaceResult, Settings, Tab, TeamId, TyreId, Weekend,
 } from '../types';
 import { DRIVER, RND, TYRES, pointsFor, ABSENCE } from '../config/balance';
 import { nextRound, roundById } from '../data/calendar';
 import { deriveClock } from '../sim/clock';
 import { qualify, standings } from '../sim/race';
-import { capRemaining, creditsFor, dayKey, rndCost } from '../sim/progression';
+import { capRemaining, creditsFor, dayKey, partCost } from '../sim/progression';
 import { raceConfig, weatherFor, type CareerSnapshot } from '../sim/setup';
 import { gap } from '../lib/format';
 import { uid } from '../lib/id';
 import { makeTicket } from '../lib/ticket';
 import {
-  type Ledger, type Purchase, balance, rndLevels, seasonCapLeft, seasonNumber, streak, teamOf, wetRaceXp,
+  type Ledger, type Purchase, balance, rndLevels, seasonCapLeft, seasonNumber, streak, studyMs, teamOf, wetRaceXp,
 } from './derive';
 import { STORE_KEY, idbStorage } from './storage';
 
@@ -56,7 +56,7 @@ interface State extends SyncedState {
   openResult: (id: string) => void;
   closeResult: () => void;
 
-  buyRnd: (area: RndArea) => string | null;
+  buyRnd: (part: PartId) => string | null;
   logActivity: (a: ActivityId, minutes: number) => { counted: number };
   removeActivity: (id: string) => void;
   signContract: (team: TeamId) => void;
@@ -78,7 +78,7 @@ const uiInit = {
 
 export const careerOf = (s: SyncedState): CareerSnapshot => ({
   teamId: teamOf(s), rnd: rndLevels(s), activity: s.activity, archetype: s.driver?.archetype ?? 'racer',
-  wetRaceXp: wetRaceXp(s), code: s.driver?.code ?? 'YOU', number: s.driver?.number ?? 7,
+  wetRaceXp: wetRaceXp(s), code: s.driver?.code ?? 'YOU', number: s.driver?.number ?? 7, studyMin: studyMs(s) / 60_000,
 });
 
 export const useRace = create<State>()(
@@ -203,15 +203,16 @@ export const useRace = create<State>()(
         openResult: id => set({ viewingResultId: id }),
         closeResult: () => set({ viewingResultId: null }),
 
-        buyRnd: area => {
+        buyRnd: part => {
           const s = get();
-          const lv = rndLevels(s)[area];
+          const team = teamOf(s);
+          const lv = rndLevels(s, team)[part];
           if (lv >= RND.maxLevel) return 'Fully developed.';
-          const cost = rndCost(lv);
+          const cost = partCost(part, lv);
           const bal = balance(s);
           if (bal < cost) return `Needs ${cost - bal} more credits. Credits come from study time.`;
           if (seasonCapLeft(s) < cost) return 'That would break the season budget cap. It resets after the season finale.';
-          const p: Purchase = { id: uid(), t: Date.now(), area, level: lv + 1, cost, season: seasonNumber(s) };
+          const p: Purchase = { id: uid(), t: Date.now(), part, team, level: lv + 1, cost, season: seasonNumber(s) };
           set({ purchases: [...s.purchases, p] });
           return null;
         },

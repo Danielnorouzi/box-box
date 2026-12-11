@@ -34,7 +34,7 @@ export function RaceScreen({ race }: { race: ActiveRace }) {
   const track = trackOf(cfg.trackId);
   const round = roundById(cfg.roundId);
   const c = useMemo(() => deriveClock(race, now), [race, now]);
-  const { rows, laps } = useMemo(() => standings(cfg, c), [cfg, c]);
+  const { rows, laps, projected } = useMemo(() => standings(cfg, c), [cfg, c]);
   const you = rows.find(r => r.car.isYou)!;
   const om = overtakeCharges(cfg, c);
   const sound = settings.sound;

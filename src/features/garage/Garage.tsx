@@ -25,7 +25,7 @@ function Offers() {
     <motion.section className="offer" style={{ '--team': t.color } as React.CSSProperties} initial={{ opacity: 0.35, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease }} aria-labelledby="offer-h">
       <span className="offer-stamp">Contract offer</span>
       <h3 id="offer-h">{t.name} want you for the rest of the season.</h3>
-      <p>Your hours and recent results got their attention. Their car is quicker than {teamById(teamOf(s)).name}'s. Your R&amp;D upgrades come with you.</p>
+      <p>Your hours and recent results got their attention. Their car is usually quicker than {teamById(teamOf(s)).name}'s, though your upgrades stay behind: you'd develop their car from scratch.</p>
       <div className="offer-actions">
         <button className="btn btn-primary" onClick={() => s.signContract(o.team)}>Sign with {t.name}</button>
         <button className="btn btn-ghost" onClick={() => s.declineOffer(o.team)}>Stay put</button>

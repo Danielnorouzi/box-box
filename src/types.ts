@@ -6,6 +6,7 @@ export type Weather = 'dry' | 'rain';
 export type SkillId = 'fitness' | 'consistency' | 'racecraft' | 'reflexes' | 'wet';
 export type ActivityId = 'gym' | 'sleep' | 'reading' | 'sport' | 'swim';
 export type RndArea = 'aero' | 'pu' | 'chassis' | 'reliability';
+export type PartId = 'frontWing' | 'rearWing' | 'floor' | 'ice' | 'ers' | 'suspension' | 'brakes' | 'gearbox' | 'cooling';
 export type Archetype = 'racer' | 'qualifier' | 'tyreWhisperer' | 'rainmaster';
 export type HelmetPattern = 'stripe' | 'chevron' | 'halo' | 'split' | 'stars';
 
@@ -67,6 +68,7 @@ export interface RaceConfig {
   startTyre: TyreId;
   teamId: TeamId;
   seasonProgress: number; // 0 at round 1, 1 at the finale; rivals develop
+  season?: number; // season number, seeds each team's development and form
   you: { code: string; number: number; carPace: number; skills: Record<SkillId, number>; reliability: number };
   plan?: string;
 }

@@ -35,9 +35,18 @@ function ActivityLogger() {
   return (
     <section className="panel" aria-labelledby="act-h">
       <h3 id="act-h">Log training</h3>
-      <p className="panel-intro">Life away from the desk builds your driver. Each activity has a daily cap so it can't be farmed.</p>
+      <p className="panel-intro">Studying already builds your driver. Training adds more on top: tap a preset or enter your own time. Each activity has a daily cap.</p>
       <div className="chips" role="radiogroup" aria-label="Activity">
         {ACTS.map(a => <button key={a} role="radio" aria-checked={act === a} className="chip-btn" onClick={() => { setAct(a); setNote(null); }}>{DRIVER.activities[a].label}</button>)}
+      </div>
+      <div className="presets" role="group" aria-label={`Quick log ${def.label}`}>
+        {(DRIVER.presets[act] ?? []).map(m => (
+          <button key={m} className="preset" onClick={() => {
+            const { counted } = s.logActivity(act, m);
+            buzz('light');
+            setNote({ ok: counted > 0, text: counted === m ? `${def.label} logged: +${counted} XP to ${DRIVER.skills[def.skill as keyof typeof DRIVER.skills].label}.` : counted > 0 ? `Logged. ${counted} of ${m} min counted (daily cap).` : `Today's ${def.label.toLowerCase()} cap is already reached.` });
+          }}>+{hours ? `${m / 60} h` : `${m} min`}</button>
+        ))}
       </div>
       <form className="log-row" onSubmit={e => { e.preventDefault(); submit(); }}>
         <label className="sr-only" htmlFor="amt">{hours ? 'Hours' : 'Minutes'}</label>
@@ -132,7 +141,7 @@ export function Driver() {
               <li key={k}>
                 <div className="skill-top"><b>{DRIVER.skills[k].label}</b><span className="num">{Math.round(skills[k] * 100)}</span></div>
                 <div className="skill-bar"><motion.div initial={{ scaleX: 0 }} animate={{ scaleX: skills[k] }} transition={{ delay: 0.1 + i * 0.06, duration: 0.7, ease }} /></div>
-                <small>{DRIVER.skills[k].blurb} {k === 'wet' ? 'Grows from swimming and from racing in the rain.' : `From ${Object.values(DRIVER.activities).find(a => a.skill === k)?.label.toLowerCase()}.`}</small>
+                <small>{DRIVER.skills[k].blurb} {k === 'wet' ? 'Grows from swimming and racing in the rain.' : `Grows as you study, faster with ${Object.values(DRIVER.activities).find(a => a.skill === k)?.label.toLowerCase()}.`}</small>
               </li>
             ))}
           </ul>
