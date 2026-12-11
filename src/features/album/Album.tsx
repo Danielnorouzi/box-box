@@ -157,7 +157,7 @@ function Stats() {
 
 export function Album() {
   const [view, setView] = useState<View>('tickets');
-  const labels: Record<View, string> = { tickets: 'Ticket album', passes: 'Passes', trophies: 'Trophies', stats: 'Stats' };
+  const labels: Record<View, string> = { tickets: 'Tickets', passes: 'Passes', trophies: 'Trophies', stats: 'Stats' };
   return (
     <main className="page album">
       <div className="album-head">

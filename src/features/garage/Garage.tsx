@@ -1,7 +1,7 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useRace, currentWeekend } from '../../store/raceStore';
-import { balance, championship, offers, studyMs, teamOf } from '../../store/derive';
+import { championship, offers, studyMs, teamOf } from '../../store/derive';
 import { teamById } from '../../data/teams';
 import { trackOf } from '../../data/tracks';
 import { nextRound, roundById, roundNumber, weekendLabel } from '../../data/calendar';
@@ -54,7 +54,7 @@ export function Garage() {
       <section className="hero-car" style={{ '--team': team.color } as React.CSSProperties}>
         <div className="hero-meta">
           <h1>{team.name}</h1>
-          <p className="num">#{s.driver?.number} {s.driver?.name} · {hours.toFixed(1)} h studied · {balance(s)} credits</p>
+          <p className="num">#{s.driver?.number} {s.driver?.name}</p>
         </div>
         <Suspense fallback={<div className="car-fallback" />}>
           <CarScene primary={team.color} secondary={team.color2} number={s.driver?.number ?? 7} helmet={s.driver?.helmet ?? DEFAULT_HELMET} spin={!reduce} className="car-canvas" />
@@ -67,7 +67,11 @@ export function Garage() {
         <div className="gp-top">
           <div>
             <h2 id="gp-h">{round.name}</h2>
-            <p className="num">Round {roundNumber(round.id)} · {weekendLabel(round)}{s.roundId ? '' : ' · next up'}<br />{track.name} · {track.lengthKm.toFixed(3)} km · rain chance {Math.round(track.rain * 100)}%</p>
+            <p className="num gp-facts">
+              <span>Round {roundNumber(round.id)}, {weekendLabel(round)}{s.roundId ? '' : ', next up'}</span>
+              <span>{track.name}, {track.lengthKm.toFixed(3)} km</span>
+              <span>Rain chance {Math.round(track.rain * 100)}%</span>
+            </p>
             <button className="link" onClick={() => s.setTab('season')}>Choose another Grand Prix</button>
           </div>
           <TrackOutline id={round.trackId} className="gp-map" width={26} />
@@ -104,12 +108,12 @@ export function Garage() {
         )}
       </section>
 
-      <section className="garage-strip num" aria-label="Season so far">
+      {s.history.length > 0 && <section className="garage-strip num" aria-label="Season so far">
         <div><b>{me >= 0 ? `P${me + 1}` : '–'}</b><span>championship</span></div>
         <div><b>{me >= 0 ? champ.rows[me].points : 0}</b><span>points</span></div>
         <div><b>{s.history.filter(r => r.position === 1 && r.status === 'finished').length}</b><span>wins</span></div>
         <div><b>{hours.toFixed(1)}</b><span>hours</span></div>
-      </section>
+      </section>}
     </main>
   );
 }
