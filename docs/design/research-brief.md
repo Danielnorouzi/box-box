@@ -54,9 +54,84 @@ Fixed in this round:
 - Switching screens kept the previous scroll position (the Garage opened scrolled halfway down). Screens now open at the top.
 
 Still open (bigger jobs, best done one per session):
-- **Driver figure** (`src/three/DriverFigure.tsx`): reads as blocky capsules. Research stylised low-poly racing figures
-  and give it proportion, gloves, boots and a seated pose option.
+- **Driver figure** (`src/three/DriverFigure.tsx`): reworked Dec 2026, see "UI research: driver figure" below. A seated pose is still open.
 - **Section eyebrows** like "AERODYNAMICS" on the Car screen: Daniel lists "a tiny label above every header" as a tell.
   Try a heading or a divider with the group's real drawing instead.
 - **Raw colours:** lint counts about 100 hex values outside tokens. Move them into tokens in `app.css`.
 - **Middle-dot meta lines** on Driver, Season, Race log and Ticket: same fix as the Garage.
+
+## UI research: driver figure (Dec 2026)
+
+### Context
+
+- **Building:** the stylised 3D racing driver in `src/three/DriverFigure.tsx`, seen on driver select, the grid
+  browser, your profile, the podium and in the pit-stop scene.
+- **Platform:** WebGL in the PWA, often 200–400 px tall on a phone; procedural geometry only, no downloaded models.
+- **Constraints:** no faces or likenesses (helmet always on); same build for every driver, only colours and numbers
+  change; the phone quality tier (`src/three/quality.ts`) must keep working.
+
+### Inspiration
+
+1. **New Star GP** (shipped, retro F1 racer with 45 distinct drivers).
+   https://www.pocketgamer.com/new-star-gp-mobile/out-now
+   - **Adopt:** drivers told apart by colour and number, not by detail. That's our model too.
+2. **Disney Speedstorm** (shipped, hero-based racer).
+   https://apps.apple.com/bs/app/id6449708682?l=en-gb
+   - **Adopt:** the racing suit is the customisable part of a driver. Suit trim (cuffs, collar, epaulettes) is where
+     the second team colour goes.
+3. **KartRider Rush+ and Blocky Racer** (shipped, chibi or blocky drivers).
+   https://www.nme.com/reviews/kartrider-rush-review-incredibly-good-fun-thats-bang-for-your-buck-2680797 ·
+   https://apps.apple.com/bf/app/id1120695201
+   - **Avoid:** chibi (2–4 heads). It reads as a kart toy, not an F1 driver, and fights our quiet pit-wall tone.
+4. **Game-ready driver models** on CGTrader, TurboSquid and Polycount.
+   https://www.cgtrader.com/3d-models/character/man/racing-driver-gameready ·
+   https://www.turbosquid.com/3d-models/generic-racing-driver-3d-model-1905423 ·
+   https://polycount.com/discussion/comment/1759068
+   - **Pattern:** two directions keep appearing: a slightly enlarged head for character, or broader shoulders for a
+     "heroic form". We take a little of both.
+5. **Low-poly character craft.** https://www.gamedeveloper.com/design/low-poly-style-what-makes-game-characters-unique- ·
+   https://rocketbrush.com/blog/the-ultimate-character-art-style-guide-for-artists-and-developers ·
+   https://itch.io/post/620057
+   - **Pattern:** with low poly, shape and proportion carry the character; at small sizes, slightly bigger heads and
+     torsos read better than realistic proportions; exaggerated silhouettes make characters readable.
+6. **Real racewear** (Alpinestars, OMP, FIA 8856-2018).
+   https://gb.alpinestars.com/blogs/blog-post/behind-the-wheel-what-alpinestars-f1-drivers-wear-on-race-day ·
+   https://www.alpinestars.com/products/tech-1-zx-v4-gloves-blue-navy-white ·
+   https://www.ompracing.com/en_gb/race-kart-mechanic-wear/gloves/one-evo-x-gloves-my2024.html ·
+   https://competitionmotorsport.com/blog/post/fia-8856-2018-information/
+   - **Details to model:** gloves with thin leather palms, silicone grip patches where the hand meets the wheel,
+     pre-curved fingers and a gauntlet cuff; suit grip zones on shoulders for the HANS; boots certified to the same
+     standard (no source found for sole thickness; slim low-profile boots are our call).
+
+Limits: no published art breakdown was found for F1 Manager, F1 Clash or Motorsport Manager drivers, so no head
+counts are claimed from them. The Alpinestars, 80.lv and Game Developer articles couldn't be opened from the build
+environment; their points above come from search summaries.
+
+### Update after the new rule (PR #2)
+
+`CLAUDE.md` now asks for drivers that look like real human beings, not stick or capsule figures. The capsule
+rebuild below doesn't reach that bar, so the figure moves to a real human body:
+
+- **Source:** MakeHuman's base mesh and shape targets through the MPFB2 Blender add-on (assets CC0,
+  https://github.com/makehumancommunity/mpfb2). Only the macro sliders are used (an average athletic adult, mixed
+  ethnicity), so the body is nobody in particular, and the helmet always covers the head.
+- **Rig:** MPFB2's game-engine skeleton (53 bones, including fingers), so poses (standing, arms up, spraying) and a
+  real glove grip are bone rotations in the app.
+- **Materials:** split by bone weights into suit, gloves, boots and balaclava; the app tints them from the
+  driver's colours, so customisation keeps working.
+- **Phone tier:** a simplified copy of the same mesh, compressed with meshopt, loaded lazily.
+
+The direction notes below still hold for kit details (glove cuff, boot collar, grip patches).
+
+### Design direction (capsule version, superseded)
+
+- **Must have:** about 5½ helmets tall (between chibi and realistic ~7.5); shoulders clearly wider than hips; a
+  readable silhouette at 200 px: helmet, HANS collar, shoulders, gloves, boots.
+- **Gloves:** one dark mitten (back of hand + curled fingers overlapping), thumb along the front, darker grip patch
+  on the palm, flared cuff in the trim colour.
+- **Boots:** slim and low, thin dark sole the same footprint as the upper (not a plate under it), tall ankle collar
+  in the trim colour.
+- **Avoid:** visible joint balls at knees (reads as a robot or mannequin), a chin piece under the helmet (reads as
+  a second head), gaps between limb segments.
+- **Phone tier:** identical silhouette; only segment counts and rounded-box smoothness drop. Small details (grip
+  patch, sole) are flat shapes, not extra geometry.
