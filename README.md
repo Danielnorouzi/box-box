@@ -49,6 +49,7 @@ Procedural models built in code (`src/three/`): lofted car body, aerofoil wings,
 ## Credits and notes
 
 Circuit geometry: [bacinger/f1-circuits](https://github.com/bacinger/f1-circuits) (MIT). QR codes: qrcode-generator (MIT). World outline: Natural Earth 110m (public domain) via world-atlas (ISC).
+Driver body: MakeHuman base mesh and shape targets (CC0) via the [MPFB2](https://github.com/makehumancommunity/mpfb2) Blender add-on, built by `scripts/driver/build_driver.py` into `src/assets/models/driver.glb` (and `driver-lite.glb` for phones), compressed with [gltfpack](https://github.com/zeux/meshoptimizer) (meshopt). MPFB2's code is GPL and is only used as a build tool; it is not shipped.
 2026 car numbers and grandstand names are from memory and may need checking. Not affiliated with Formula 1; no official marks are used.
 
 ## Deploying on Render

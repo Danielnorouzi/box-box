@@ -1,169 +1,465 @@
-import { useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
-import { RoundedBox } from '@react-three/drei';
+import { Suspense, useLayoutEffect, useMemo, useRef } from 'react';
+import { createPortal, useFrame } from '@react-three/fiber';
+import { useGLTF } from '@react-three/drei';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import * as THREE from 'three';
-import { loft } from './geom';
-import { helmetMap, suitMap } from './textures';
+import { helmetMap } from './textures';
 import type { Helmet } from '../types';
+import fullUrl from '../assets/models/driver.glb?url';
+import liteUrl from '../assets/models/driver-lite.glb?url';
 
 interface Props {
   primary: string;
   secondary: string;
   number: number;
   helmet: Helmet;
-  pose?: 'stand' | 'celebrate' | 'spray';
+  pose?: Pose;
   idle?: boolean;
   seg?: number;
+  /** Put a champagne bottle in the right hand; the object is placed at its mouth for the spray. */
+  bottleMouth?: React.RefObject<THREE.Object3D | null>;
+  /** A soft shadow under the feet, for figures that stand above the stage floor (the podium). */
+  footShadow?: boolean;
 }
 
-const DARK = '#15171c'; // boots, palms, HANS
-const GRIP = '#2a2d34'; // silicone grip patches
-const SOLE = '#0b0c0f';
+export type Pose = 'stand' | 'celebrate' | 'spray' | 'fists' | 'clap' | 'wave';
+
+const DARK = '#15171c';
+const BALACLAVA = '#1d1f24';
 
 /**
- * A stylised driver, about 5½ helmets tall: race suit and helmet in team colours with the race number.
- * No face and no likeness; every driver shares the build, only colours and numbers change.
- * Proportions and kit details: docs/design/research-brief.md.
- * Faces +z. Feet at y = 0, about 1.82 units tall. `seg` comes from the quality tier: the silhouette is
- * the same on phones, only the segment counts drop.
+ * A realistic, generic driver: a MakeHuman body (CC0, built by scripts/driver/build_driver.py) in a race suit,
+ * gloves and boots tinted from the driver's colours, with the helmet from the helmet designer on the head bone.
+ * The body is set to average sliders, so it is nobody in particular, and the helmet always covers the head.
+ * Faces +z. Feet at y = 0, about 1.8 units tall. `seg` comes from the quality tier: phones load a simplified mesh.
  */
-export function DriverFigure({ primary, secondary, number, helmet, pose = 'stand', idle = true, seg = 32 }: Props) {
-  const root = useRef<THREE.Group>(null);
-  const armL = useRef<THREE.Group>(null);
-  const armR = useRef<THREE.Group>(null);
-  const hi = seg >= 32;
-  const rs = hi ? 16 : 12; // radial segments for limbs (fewer than 12 shows saw-tooth joins)
-  const cs = hi ? 6 : 4; // capsule cap segments
-  const sm = hi ? 4 : 2; // rounded-box smoothness
+export function DriverFigure(props: Props) {
+  return (
+    <Suspense fallback={null}>
+      <Driver {...props} />
+    </Suspense>
+  );
+}
 
-  const torsoGeo = useMemo(() => {
-    // x = height, w = depth, h = half-width (after standing it up)
-    const g = loft([
-      { x: 0.86, y: 0, w: 0.118, h: 0.165, n: 2.6 }, // hips
-      { x: 1.02, y: 0, w: 0.112, h: 0.152, n: 2.6 }, // waist
-      { x: 1.22, y: 0, w: 0.135, h: 0.2, n: 2.8 }, // chest
-      { x: 1.36, y: 0, w: 0.128, h: 0.25, n: 3.6 }, // shoulders
-      { x: 1.45, y: 0, w: 0.098, h: 0.17, n: 2.6 },
-      { x: 1.52, y: 0, w: 0.058, h: 0.058, n: 2 }, // neck
-    ], seg, 4, Math.PI);
-    g.rotateZ(Math.PI / 2); // loft runs along x; stand it up
-    // phase π puts the suit map's centre (chest number) at +z, the front
-    return g;
-  }, [seg]);
-  const suit = useMemo(() => suitMap(primary, secondary, number), [primary, secondary, number]);
+function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = true, seg = 32, bottleMouth, footShadow = false }: Props) {
+  const hi = seg >= 32;
+  const gltf = useGLTF(hi ? fullUrl : liteUrl, false, true);
+  const root = useRef<THREE.Group>(null);
+
+  // One clone per figure so each driver poses on its own skeleton.
+  const { scene, bones, anchor, neck, handR, wristL, wristR } = useMemo(() => {
+    const scene = cloneSkinned(gltf.scene) as THREE.Group;
+    scene.updateMatrixWorld(true);
+    const bones: Record<string, THREE.Bone> = {};
+    scene.traverse(o => { if ((o as THREE.Bone).isBone) bones[o.name] = o as THREE.Bone; });
+    // Helmet anchor: on the head bone, upright in world space at rest, centred on the skull.
+    const head = bones.head;
+    const anchor = new THREE.Group();
+    const hp = head.getWorldPosition(new THREE.Vector3());
+    head.worldToLocal(anchor.position.copy(hp.add(new THREE.Vector3(0, 0.105, 0.012))));
+    anchor.quaternion.copy(head.getWorldQuaternion(new THREE.Quaternion()).invert());
+    head.add(anchor);
+    const upright = (bone: THREE.Bone, offset: THREE.Vector3) => {
+      const g = new THREE.Group();
+      bone.worldToLocal(g.position.copy(bone.getWorldPosition(new THREE.Vector3()).add(offset)));
+      g.quaternion.copy(bone.getWorldQuaternion(new THREE.Quaternion()).invert());
+      bone.add(g);
+      return g;
+    };
+    const neck = upright(bones.neck_01, new THREE.Vector3(0, 0.0, 0.005));
+    const handR = new THREE.Group();
+    bones.hand_r.add(handR);
+    // Wrist anchors for the gauntlet cuffs. The rig's wrist joint sits off the middle of the arm, so centre and size
+    // each cuff on the mesh's own cross-section a little up the forearm, in hand-bone space (y toward the fingers).
+    const rest = new THREE.Vector3();
+    const verts: THREE.Vector3[] = [];
+    scene.traverse(o => {
+      const m = o as THREE.SkinnedMesh;
+      if (!m.isSkinnedMesh) return;
+      for (let i = 0; i < m.geometry.attributes.position.count; i++) verts.push(m.getVertexPosition(i, rest).applyMatrix4(m.matrixWorld).clone());
+    });
+    const wrist = (bone: THREE.Bone) => {
+      const g = new THREE.Group();
+      const local = verts.map(v => bone.worldToLocal(v.clone())).filter(v => Math.abs(v.y + 0.015) < 0.008 && Math.hypot(v.x, v.z) < 0.08);
+      const c = local.reduce((a, v) => a.add(v), new THREE.Vector3()).divideScalar(Math.max(1, local.length));
+      const rx = Math.max(0.02, ...local.map(v => Math.abs(v.x - c.x)));
+      const rz = Math.max(0.015, ...local.map(v => Math.abs(v.z - c.z)));
+      g.position.set(c.x, 0, c.z);
+      g.scale.set(rx / 0.036, 1, rz / 0.036).divide(bone.getWorldScale(new THREE.Vector3()));
+      bone.add(g);
+      return g;
+    };
+    const wristL = wrist(bones.hand_l), wristR = wrist(bones.hand_r);
+    // Suit projection uses rest-pose positions in the model's own space, so it doesn't depend on where the figure stands.
+    const p = new THREE.Vector3();
+    scene.traverse(o => {
+      const m = o as THREE.SkinnedMesh;
+      if (!m.isSkinnedMesh || (m.material as THREE.Material).name !== 'suit') return;
+      const pos = m.geometry.attributes.position;
+      const uv = new Float32Array(pos.count * 2);
+      for (let i = 0; i < pos.count; i++) {
+        m.getVertexPosition(i, p).applyMatrix4(m.matrixWorld); // skinned rest pose, in the model's space
+        const front = p.z >= 0;
+        const u = THREE.MathUtils.clamp((front ? p.x : -p.x) / 0.62 + 0.5, 0, 1);
+        uv[i * 2] = front ? u * 0.5 : 0.5 + u * 0.5;
+        uv[i * 2 + 1] = p.y / 1.8;
+      }
+      m.geometry = m.geometry.clone();
+      m.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    });
+    return { scene, bones, anchor, neck, handR, wristL, wristR };
+  }, [gltf.scene]);
+
+  const suitTex = useMemo(() => suitMap(primary, secondary, number), [primary, secondary, number]);
+  const folds = useMemo(() => foldMap(), []);
   const helmetTex = useMemo(() => helmetMap(helmet, number), [helmet, number]);
+
+  // Materials: the suit gets a texture projected front and back from the rest pose (see suitMap); the rest are tints.
+  useLayoutEffect(() => {
+    scene.traverse(o => {
+      const m = o as THREE.SkinnedMesh;
+      if (!m.isSkinnedMesh) return;
+      m.castShadow = true;
+      m.frustumCulled = false; // skinned bounds don't follow poses
+      const name = (m.material as THREE.Material).name;
+      const old = m.material as THREE.Material;
+      if (name === 'suit') m.material = new THREE.MeshStandardMaterial({ name, map: suitTex, bumpMap: folds, bumpScale: 0.9, roughness: 0.78, metalness: 0.02 });
+      else if (name === 'glove') m.material = new THREE.MeshStandardMaterial({ name, color: secondary, roughness: 0.6 });
+      else if (name === 'boot') m.material = new THREE.MeshStandardMaterial({ name, color: DARK, roughness: 0.45 });
+      else m.material = new THREE.MeshStandardMaterial({ name, color: BALACLAVA, roughness: 0.85 });
+      if (old !== m.material && !(gltf.materials as Record<string, THREE.Material>)[old.name]) old.dispose();
+    });
+  }, [scene, suitTex, folds, secondary]);
+
+  const rest = useMemo(() => {
+    const r: Record<string, THREE.Quaternion> = {};
+    for (const [k, b] of Object.entries(bones)) r[k] = b.quaternion.clone();
+    return r;
+  }, [bones]);
 
   useFrame(({ clock }) => {
     const t = clock.getElapsedTime();
     if (idle && root.current) {
-      root.current.rotation.y = Math.sin(t * 0.6) * 0.06;
-      root.current.position.y = Math.sin(t * 1.6) * 0.004;
+      root.current.rotation.y = Math.sin(t * 0.6) * 0.05;
+      root.current.position.y = Math.sin(t * 1.6) * 0.003;
     }
-    if (pose === 'celebrate' && armL.current && armR.current) {
-      armL.current.rotation.z = -2.5 - Math.sin(t * 5) * 0.15;
-      armR.current.rotation.z = 2.5 + Math.sin(t * 5 + 1) * 0.15;
-    }
+    applyPose(bones, rest, pose, idle ? t : 0);
   });
-
-  const suitMat = <meshStandardMaterial color={primary} roughness={0.72} metalness={0.04} />;
-  const trimMat = <meshStandardMaterial color={secondary} roughness={0.68} metalness={0.04} />;
-  const darkMat = <meshStandardMaterial color={DARK} roughness={0.55} />;
-  const gripMat = <meshStandardMaterial color={GRIP} roughness={0.9} />;
-  const armRot = pose === 'stand' ? 0.1 : pose === 'spray' ? 1.7 : 2.5;
-  const elbow = pose === 'stand' ? -0.32 : pose === 'spray' ? -0.5 : -0.12; // negative bends the forearm forward
 
   return (
     <group ref={root}>
-      {/* boots: slim racing boots with a thin sole and a tall ankle collar in the second colour */}
-      {[-1, 1].map(side => (
-        <group key={side} position={[side * 0.1, 0, 0.025]} rotation={[0, side * 0.06, 0]}>
-          {/* sole tucked under the upper, same rounded footprint, so it shows as a thin dark line */}
-          <RoundedBox args={[0.078, 0.016, 0.2]} radius={0.007} smoothness={sm} position={[0, 0.008, 0.035]} castShadow><meshStandardMaterial color={SOLE} roughness={0.9} /></RoundedBox>
-          <RoundedBox args={[0.092, 0.08, 0.232]} radius={0.034} smoothness={sm} position={[0, 0.054, 0.035]} castShadow>{darkMat}</RoundedBox>
-          <mesh position={[0, 0.13, -0.02]} castShadow>
-            <cylinderGeometry args={[0.083, 0.072, 0.09, rs]} />
-            {trimMat}
-          </mesh>
-        </group>
-      ))}
-      {/* legs: shin, knee, thigh */}
-      {[-1, 1].map(side => (
-        <group key={side}>
-          <mesh position={[side * 0.1, 0.34, 0]} castShadow><capsuleGeometry args={[0.075, 0.34, cs, rs]} />{suitMat}</mesh>
-          <mesh position={[side * 0.097, 0.7, 0]} castShadow><capsuleGeometry args={[0.084, 0.34, cs, rs]} />{suitMat}</mesh>
-        </group>
-      ))}
-      {/* pelvis: a flattened capsule bridging the legs and the torso */}
-      <mesh position={[0, 0.88, 0]} rotation={[0, 0, Math.PI / 2]} scale={[1, 1, 0.74]} castShadow><capsuleGeometry args={[0.1, 0.13, cs, rs]} />{suitMat}</mesh>
-      {/* torso */}
-      <mesh geometry={torsoGeo} castShadow>
-        <meshStandardMaterial map={suit} roughness={0.72} metalness={0.04} />
-      </mesh>
-      {/* epaulettes (on a real suit, rescue handles) */}
-      {[-1, 1].map(side => (
-        <RoundedBox key={side} args={[0.13, 0.02, 0.07]} radius={0.008} smoothness={sm} position={[side * 0.19, 1.425, 0]} rotation={[0, 0, side * -0.32]}>{trimMat}</RoundedBox>
-      ))}
-      {/* arms, pivoting at the shoulders, bending at the elbow */}
-      {([[-1, armL], [1, armR]] as const).map(([side, ref]) => (
-        <group key={side} ref={ref} position={[side * 0.285, 1.385, -0.005]} rotation={[0, 0, side * armRot]}>
-          <mesh position={[0, -0.02, 0]}><sphereGeometry args={[0.07, rs, Math.round(rs * 0.75)]} />{suitMat}</mesh>
-          <mesh position={[0, -0.155, 0]} castShadow><capsuleGeometry args={[0.06, 0.2, cs, rs]} />{suitMat}</mesh>
-          <mesh position={[0, -0.3, 0]}><sphereGeometry args={[0.054, rs, Math.round(rs * 0.75)]} />{suitMat}</mesh>
-          <group position={[0, -0.3, 0]} rotation={[elbow, 0, 0]}>
-            <mesh position={[0, -0.12, 0]} castShadow><capsuleGeometry args={[0.052, 0.19, cs, rs]} />{suitMat}</mesh>
-            <Glove side={side} trim={trimMat} dark={darkMat} grip={gripMat} rs={rs} sm={sm} />
-          </group>
-        </group>
-      ))}
-      {/* HANS collar */}
-      <mesh position={[0, 1.49, -0.02]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.105, 0.032, hi ? 10 : 6, hi ? 28 : 16, Math.PI * 1.4]} />
-        {darkMat}
-      </mesh>
-      {/* helmet: shell, visor, top spoiler */}
-      <group position={[0, 1.655, 0.005]}>
-        <mesh castShadow>
-          <sphereGeometry args={[0.168, seg, Math.round(seg * 0.75)]} />
-          <meshPhysicalMaterial map={helmetTex} roughness={0.22} clearcoat={1} clearcoatRoughness={0.04} />
-        </mesh>
-        <mesh>
-          <sphereGeometry args={[0.172, seg, 12, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.36, Math.PI * 0.22]} />
-          <meshPhysicalMaterial color="#0a0c11" roughness={0.04} metalness={0.7} clearcoat={1} />
-        </mesh>
-        <mesh position={[0, 0.165, -0.02]} rotation={[0.12, 0, 0]}>
-          <boxGeometry args={[0.03, 0.012, 0.13]} />
-          {darkMat}
-        </mesh>
-      </group>
+      <primitive object={scene} />
+      {createPortal(<HelmetShell tex={helmetTex} seg={seg} />, anchor)}
+      {createPortal(<Collar primary={primary} secondary={secondary} seg={seg} />, neck)}
+      {createPortal(<Cuff color={secondary} seg={seg} />, wristL)}
+      {createPortal(<Cuff color={secondary} seg={seg} />, wristR)}
+      {bottleMouth && createPortal(<Bottle mouth={bottleMouth} />, handR)}
+      {footShadow && <FootShadow />}
     </group>
   );
 }
 
-/**
- * A racing glove in forearm space (hand hangs along -y, palm faces the body along -side·x):
- * flared gauntlet cuff in the trim colour, dark hand with a silicone grip patch, pre-curved fingers as one block, thumb.
- */
-function Glove({ side, trim, dark, grip, rs, sm }: { side: number; trim: React.ReactNode; dark: React.ReactNode; grip: React.ReactNode; rs: number; sm: number }) {
+function HelmetShell({ tex, seg }: { tex: THREE.Texture; seg: number }) {
+  const visor = useMemo(() => visorMask(), []);
   return (
-    <group position={[0, -0.25, 0]} scale={1.12}>
-      {/* gauntlet cuff, wider toward the elbow */}
-      <mesh position={[0, 0.005, 0]} castShadow>
-        <cylinderGeometry args={[0.066, 0.052, 0.07, rs]} />
-        {trim}
+    <group>
+      <mesh castShadow>
+        <sphereGeometry args={[0.152, seg, Math.round(seg * 0.75)]} />
+        <meshPhysicalMaterial map={tex} roughness={0.22} clearcoat={1} clearcoatRoughness={0.04} />
       </mesh>
-      {/* back of hand */}
-      <RoundedBox args={[0.054, 0.1, 0.092]} radius={0.024} smoothness={sm} position={[0, -0.07, 0.004]} castShadow>{dark}</RoundedBox>
-      {/* grip patch on the palm side */}
-      <RoundedBox args={[0.006, 0.07, 0.068]} radius={0.003} smoothness={1} position={[-side * 0.026, -0.075, 0.004]}>{grip}</RoundedBox>
-      {/* fingers, pre-curved toward the palm, overlapping the hand so it reads as one mitten */}
-      <group position={[0, -0.098, 0.004]} rotation={[0, 0, side * 0.2]}>
-        <RoundedBox args={[0.05, 0.072, 0.09]} radius={0.024} smoothness={sm} position={[0, -0.02, 0]} castShadow>{dark}</RoundedBox>
-      </group>
-      {/* thumb lies along the front of the palm */}
-      <mesh position={[-side * 0.01, -0.068, 0.05]} rotation={[0.22, 0, side * 0.18]} castShadow>
-        <capsuleGeometry args={[0.018, 0.04, 3, Math.max(6, rs - 6)]} />
-        {dark}
+      {/* visor: a curved, tinted, mirror-glossy shell cut to a real visor outline; it reflects the studio */}
+      <mesh scale={[1, 1, 1.02]}>
+        <sphereGeometry args={[0.1555, seg + 8, seg]} />
+        <meshPhysicalMaterial color="#0b1018" alphaMap={visor} transparent alphaTest={0.02} roughness={0.04} metalness={0.55}
+          clearcoat={1} clearcoatRoughness={0.02} envMapIntensity={2.6} iridescence={0.55} iridescenceIOR={1.6}
+          iridescenceThicknessRange={[180, 520]} />
+      </mesh>
+      <mesh position={[0, 0.15, -0.01]} rotation={[0.12, 0, 0]}>
+        <boxGeometry args={[0.028, 0.011, 0.12]} />
+        <meshStandardMaterial color={DARK} roughness={0.55} />
       </mesh>
     </group>
   );
+}
+
+/** High fireproof collar in suit colours, with the HANS device sitting on the shoulders over it. */
+function Collar({ primary, secondary, seg }: { primary: string; secondary: string; seg: number }) {
+  return (
+    <group>
+      <mesh position={[0, 0.03, 0]}>
+        <cylinderGeometry args={[0.068, 0.082, 0.075, seg, 1, true]} />
+        <meshStandardMaterial color={primary} roughness={0.8} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0.068, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.068, 0.007, 6, seg]} />
+        <meshStandardMaterial color={secondary} roughness={0.7} />
+      </mesh>
+      <mesh position={[0, 0.0, -0.025]} rotation={[Math.PI / 2 - 0.2, 0, 0]}>
+        <torusGeometry args={[0.105, 0.026, 8, 24, Math.PI * 1.3]} />
+        <meshStandardMaterial color={DARK} roughness={0.5} />
+      </mesh>
+    </group>
+  );
+}
+
+/** Glove gauntlet: a flared cuff over the suit sleeve with a darker strap, like a racing glove's wrist closure. */
+function Cuff({ color, seg }: { color: string; seg: number }) {
+  const n = Math.max(12, Math.round(seg * 0.6));
+  return (
+    <group position={[0, -0.022, 0]}>
+      <mesh castShadow>
+        <cylinderGeometry args={[0.046, 0.054, 0.075, n, 1, true]} />
+        <meshStandardMaterial color={color} roughness={0.6} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0.006, 0]}>
+        <cylinderGeometry args={[0.0495, 0.0515, 0.016, n, 1, true]} />
+        <meshStandardMaterial color={DARK} roughness={0.5} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
+  );
+}
+
+/** A champagne bottle in the right fist, neck pointing away from the palm. */
+function Bottle({ mouth }: { mouth: React.RefObject<THREE.Object3D | null> }) {
+  const geo = useMemo(() => new THREE.LatheGeometry([
+    [0, 0], [0.036, 0], [0.038, 0.01], [0.038, 0.15], [0.03, 0.19], [0.014, 0.23], [0.014, 0.29], [0.016, 0.3], [0, 0.3],
+  ].map(([x, y]) => new THREE.Vector2(x, y)), 20), []);
+  return (
+    <group position={[0, 0.06, 0.03]} rotation={[0.4, 0, 0]}>
+      <mesh geometry={geo} position={[0, -0.12, 0]} castShadow>
+        <meshPhysicalMaterial color="#123b26" roughness={0.08} metalness={0.1} clearcoat={1} transparent opacity={0.92} />
+      </mesh>
+      <mesh position={[0, 0.13, 0]}>
+        <cylinderGeometry args={[0.0165, 0.0165, 0.07, 14]} />
+        <meshStandardMaterial color="#d9b45a" metalness={1} roughness={0.3} />
+      </mesh>
+      <group ref={o => { mouth.current = o; }} position={[0, 0.18, 0]} />
+    </group>
+  );
+}
+
+function FootShadow() {
+  const tex = useMemo(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const g = c.getContext('2d')!;
+    const r = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    r.addColorStop(0, 'rgba(0,0,0,0.75)'); r.addColorStop(0.5, 'rgba(0,0,0,0.35)'); r.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  }, []);
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0.03]} scale={[0.62, 0.42, 1]} renderOrder={1}>
+      <planeGeometry args={[1, 1]} />
+      <meshBasicMaterial map={tex} transparent depthWrite={false} />
+    </mesh>
+  );
+}
+
+// ---- posing ----------------------------------------------------------------------------------------------
+
+const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
+const va = new THREE.Vector3(), vb = new THREE.Vector3(), vd = new THREE.Vector3();
+
+/** Rotate `bone` so the direction from it to `child` points along `dir` (world space). */
+function aim(bone: THREE.Bone, child: THREE.Bone, dir: THREE.Vector3) {
+  bone.updateMatrixWorld(true);
+  const from = vb.copy(child.getWorldPosition(va)).sub(bone.getWorldPosition(vd)).normalize();
+  qa.setFromUnitVectors(from, vd.copy(dir).normalize());
+  bone.getWorldQuaternion(qb);
+  qb.premultiply(qa);
+  (bone.parent as THREE.Object3D).getWorldQuaternion(qc).invert();
+  bone.quaternion.copy(qc.multiply(qb));
+  bone.updateMatrixWorld(true);
+}
+
+/** Roll `bone` about its own length (towards `child`) by `angle`, in world terms. */
+function twist(bone: THREE.Bone, child: THREE.Bone, angle: number) {
+  const axis = vb.copy(child.getWorldPosition(va)).sub(bone.getWorldPosition(vd)).normalize();
+  qa.setFromAxisAngle(axis, angle);
+  bone.getWorldQuaternion(qb).premultiply(qa);
+  (bone.parent as THREE.Object3D).getWorldQuaternion(qc).invert();
+  bone.quaternion.copy(qc.multiply(qb));
+  bone.updateMatrixWorld(true);
+}
+
+const FINGERS = ['index', 'middle', 'ring', 'pinky'];
+const dir = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+/** Curl the fingers: 0 is open, 1 a fist. Thumb follows at half strength. */
+const vf = new THREE.Vector3(), vm = new THREE.Vector3();
+function hand(b: Record<string, THREE.Bone>, s: 'l' | 'r', curl: number) {
+  // close the rest pose's splayed fingers: each knuckle leans most of the way toward the middle finger
+  const m1 = b[`middle_01_${s}`], m2 = b[`middle_02_${s}`];
+  if (m1 && m2) {
+    m1.updateMatrixWorld(true);
+    m2.getWorldPosition(vm).sub(m1.getWorldPosition(vf)).normalize();
+    for (const f of ['index', 'ring', 'pinky']) {
+      const f1 = b[`${f}_01_${s}`], f2 = b[`${f}_02_${s}`];
+      if (!f1 || !f2) continue;
+      f2.getWorldPosition(vf).sub(f1.getWorldPosition(va)).normalize();
+      aim(f1, f2, vf.lerp(vm, 0.75));
+    }
+  }
+  for (const f of FINGERS) {
+    b[`${f}_01_${s}`]?.rotateX(curl * 0.9);
+    b[`${f}_02_${s}`]?.rotateX(curl * 1.35);
+    b[`${f}_03_${s}`]?.rotateX(curl * 0.9);
+  }
+  b[`thumb_02_${s}`]?.rotateX(curl * 0.5);
+  b[`thumb_03_${s}`]?.rotateX(curl * 0.6);
+}
+
+function applyPose(b: Record<string, THREE.Bone>, rest: Record<string, THREE.Quaternion>, pose: Props['pose'], t: number) {
+  for (const k in rest) b[k].quaternion.copy(rest[k]);
+  for (const s of ['l', 'r'] as const) {
+    const side = s === 'l' ? 1 : -1; // the model's left is +x (it faces +z)
+    const up = b[`upperarm_${s}`], low = b[`lowerarm_${s}`], hd = b[`hand_${s}`];
+    let curl = 0.32;
+    if (pose === 'fists' || pose === 'celebrate') {
+      const pump = pose === 'fists' ? Math.max(0, Math.sin(t * 3.2 + (s === 'l' ? 0 : 0.6))) * 0.18 : Math.sin(t * 5 + (s === 'l' ? 0 : 1)) * 0.12;
+      aim(up, low, dir(side * (0.5 - pump * 0.5), 1, 0.12));
+      aim(low, hd, dir(side * (0.12 + pump), 1, 0.1));
+      twist(low, hd, side * -0.6);
+      curl = pose === 'fists' ? 1 : 0.7;
+    } else if (pose === 'clap') {
+      const open = Math.abs(Math.sin(t * 4.5)) * 0.22; // hands meet and part
+      aim(up, low, dir(side * 0.28, -0.75, 0.6));
+      aim(low, hd, dir(-side * (0.62 - open), 0.1, 0.78));
+      twist(low, hd, side * 1.4);
+      curl = 0.12;
+    } else if (pose === 'wave' && s === 'r') {
+      const w = Math.sin(t * 4.2) * 0.32;
+      aim(up, low, dir(side * 0.85, 0.55, 0.15));
+      aim(low, hd, dir(side * 0.1 + w, 1, 0.1));
+      twist(low, hd, side * -1.3);
+      curl = 0.22;
+    } else if (pose === 'spray') {
+      aim(up, low, dir(side * 0.3, 0.45, 0.85));
+      aim(low, hd, dir(side * 0.05, 0.75, 0.6));
+      curl = 0.95;
+    } else {
+      aim(up, low, dir(side * 0.16, -1, 0.03));
+      aim(low, hd, dir(side * 0.06, -1, 0.3));
+      twist(low, hd, side * 0.9); // palms in toward the legs
+    }
+    hand(b, s, curl);
+  }
+}
+
+// ---- suit ------------------------------------------------------------------------------------------------
+
+const FONT = '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
+const suitCache = new Map<string, THREE.Texture>();
+
+/**
+ * Suit texture in the projection set up above: the left half is the front, the right half the back (seen from
+ * behind), u spans 0.62 m across the body, v is height over 1.8 m.
+ */
+function suitMap(primary: string, secondary: string, number: number) {
+  const key = `${primary}:${secondary}:${number}`;
+  const hit = suitCache.get(key);
+  if (hit) return hit;
+  const S = 1024, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  const X = (half: number, x: number) => (half * 0.5 + (x / 0.62 + 0.5) * 0.5) * S; // metres across → px
+  const Y = (y: number) => (1 - y / 1.8) * S; // metres up → px
+  g.fillStyle = primary; g.fillRect(0, 0, S, S);
+  for (const half of [0, 1]) {
+    g.fillStyle = secondary;
+    // flank panels, tapering from the armpit to the hip, and a stripe down the outside of each leg
+    for (const sx of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(X(half, sx * 0.13), Y(1.36)); g.lineTo(X(half, sx * 0.2), Y(1.36));
+      g.lineTo(X(half, sx * 0.17), Y(0.98)); g.lineTo(X(half, sx * 0.11), Y(0.98)); g.closePath(); g.fill();
+      g.fillRect(Math.min(X(half, sx * 0.135), X(half, sx * 0.165)), Y(0.94), Math.abs(X(half, 0.03) - X(half, 0)), Y(0.1) - Y(0.94));
+      // shoulder strap (the real ones are rescue handles), front to back over the shoulder
+      g.fillRect(Math.min(X(half, sx * 0.12), X(half, sx * 0.165)), Y(1.62), Math.abs(X(half, 0.045) - X(half, 0)), Y(1.42) - Y(1.62));
+    }
+    // belt line
+    g.fillStyle = 'rgba(0,0,0,0.32)';
+    g.fillRect(X(half, -0.31), Y(1.05), X(half, 0.31) - X(half, -0.31), Y(0.99) - Y(1.05));
+    g.fillStyle = 'rgba(255,255,255,0.18)';
+    g.fillRect(X(half, -0.31), Y(1.05), X(half, 0.31) - X(half, -0.31), 2);
+    if (half === 0) {
+      // zip from the collar to the belt, with its pull
+      g.fillStyle = 'rgba(0,0,0,0.38)'; g.fillRect(X(0, -0.006), Y(1.52), X(0, 0.006) - X(0, -0.006), Y(1.05) - Y(1.52));
+      g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(X(0, -0.0015), Y(1.52), 2, Y(1.05) - Y(1.52));
+      g.fillStyle = '#c9ced6'; g.fillRect(X(0, -0.007), Y(1.5), X(0, 0.007) - X(0, -0.007), Y(1.46) - Y(1.5));
+    }
+    // number: on the chest beside the zip, bigger between the shoulders on the back
+    g.font = `800 ${half ? 96 : 58}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const ny = Y(half ? 1.3 : 1.33), nx = X(half, half ? 0 : 0.085);
+    g.lineWidth = half ? 8 : 6; g.strokeStyle = secondary; g.strokeText(String(number), nx, ny);
+    g.fillStyle = '#ffffff'; g.fillText(String(number), nx, ny);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  suitCache.set(key, t);
+  return t;
+}
+
+
+/**
+ * Fabric folds as a bump map, in the suit projection: bunching at the waist under the belt, at the knees and
+ * at the elbows (arms hang at about 0.2–0.3 m out from the centre), plus a faint weave.
+ */
+function foldMap() {
+  const S = 1024, c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#808080'; g.fillRect(0, 0, S, S);
+  g.filter = 'blur(2px)';
+  const X = (half: number, x: number) => (half * 0.5 + (x / 0.62 + 0.5) * 0.5) * S;
+  const Y = (y: number) => (1 - y / 1.8) * S;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const fold = (x0: number, x1: number, y: number, half: number, sag: number) => {
+    const a = X(half, x0), b = X(half, x1), yy = Y(y);
+    const grd = g.createLinearGradient(0, yy - 5, 0, yy + 5);
+    grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.45, 'rgba(255,255,255,0.35)');
+    grd.addColorStop(0.55, 'rgba(0,0,0,0.3)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.strokeStyle = grd; g.lineWidth = 9; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(a, yy); g.quadraticCurveTo((a + b) / 2, yy + sag, b, yy - sag * 0.3); g.stroke();
+  };
+  for (const half of [0, 1]) {
+    for (let i = 0; i < 3; i++) fold(-0.18 + rnd() * 0.1, 0.18 - rnd() * 0.1, 1.08 + i * 0.03 + rnd() * 0.02, half, (rnd() - 0.5) * 18); // waist
+    for (const sx of [-1, 1]) {
+      for (let i = 0; i < 3; i++) fold(sx * (0.05 + rnd() * 0.03), sx * (0.15 - rnd() * 0.03), 0.45 + i * 0.035 + rnd() * 0.015, half, (rnd() - 0.3) * 14); // knees
+      for (let i = 0; i < 3; i++) fold(sx * (0.2 + rnd() * 0.02), sx * (0.3 - rnd() * 0.03), 1.03 + i * 0.03 + rnd() * 0.015, half, (rnd() - 0.3) * 12); // elbows
+      for (let i = 0; i < 2; i++) fold(sx * 0.04, sx * (0.16 - rnd() * 0.03), 0.86 - i * 0.035, half, 10 + rnd() * 6); // hip crease
+    }
+  }
+  g.filter = 'none';
+  // weave
+  g.globalAlpha = 0.06;
+  for (let i = 0; i < 9000; i++) { g.fillStyle = rnd() > 0.5 ? '#fff' : '#000'; g.fillRect(rnd() * S, rnd() * S, 2, 2); }
+  g.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
+}
+
+/** Visor outline on the helmet sphere's UVs (front at u = 0.25): straight brow, curved lower edge, rounded ends. */
+function visorMask() {
+  const W = 1024, H = 512, c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  const cx = W * 0.25, half = W * 0.17, top = H * 0.37, bottom = H * 0.6;
+  g.fillStyle = '#fff';
+  g.beginPath();
+  g.moveTo(cx - half, top + 14);
+  g.quadraticCurveTo(cx - half, top, cx - half + 20, top);
+  g.lineTo(cx + half - 20, top);
+  g.quadraticCurveTo(cx + half, top, cx + half, top + 14);
+  g.quadraticCurveTo(cx + half * 0.95, bottom - 22, cx + half * 0.55, bottom - 6);
+  g.quadraticCurveTo(cx, bottom + 12, cx - half * 0.55, bottom - 6);
+  g.quadraticCurveTo(cx - half * 0.95, bottom - 22, cx - half, top + 14);
+  g.fill();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.NoColorSpace;
+  return t;
 }

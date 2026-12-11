@@ -123,6 +123,27 @@ rebuild below doesn't reach that bar, so the figure moves to a real human body:
 
 The direction notes below still hold for kit details (glove cuff, boot collar, grip patches).
 
+### Second pass after Daniel's critique ("mannequins in painted bodysuits")
+
+What made the first MakeHuman pass read as a mannequin, and what changed:
+
+- **Skin-tight suit.** Real race suits are loose Nomex and hang straight from the chest. The build now smooths the
+  chest and groin hard, fills the waist in to a straight line between chest and hip width, and inflates the suit
+  1.3 cm. A bump map adds folds at the elbows, knees, waist and hip crease.
+- **No kit details.** Added a high collar with a HANS yoke, a front zip with pull tab, a belt line, shoulder straps
+  (the epaulettes used to pull a driver out of a car) and glove gauntlets with a wrist strap over the sleeve.
+- **Flat visor.** Now a curved, glossy shell with clearcoat, a strong environment reflection and a thin iridescent
+  sheen, like a tinted visor.
+- **One pose for everyone.** P1 raises both fists (bottle in the right), P2 claps, P3 waves one hand. Fingers are
+  closed up from MakeHuman's splayed rest pose and only lightly curled, so hands read relaxed, not as claws.
+- **Long, thin arms.** Shorter forearms and upper arms, thicker neck and wider shoulders through MakeHuman targets.
+- **Floating figures.** A soft contact shadow under each driver's feet.
+- **Champagne.** Small translucent droplets stretched along their speed plus a short-lived foam puff at the
+  bottle, instead of a solid stream.
+
+Still weak: faces are always hidden (fine for racers), the build is still an athletic mannequin underneath, and the
+champagne spray is hard to judge in a headless browser running at a few frames a second.
+
 ### Design direction (capsule version, superseded)
 
 - **Must have:** about 5½ helmets tall (between chibi and realistic ~7.5); shoulders clearly wider than hips; a

@@ -28,6 +28,10 @@ export default function Preview3D() {
         { primary: '#c8743c', secondary: '#f3e6d4', number: 9, helmet: H, you: true },
         { primary: '#ff8a1f', secondary: '#1b1f27', number: 1, helmet: { ...H, primary: '#ff8a1f' }, you: false },
         { primary: '#e8102c', secondary: '#f5d33c', number: 16, helmet: { ...H, primary: '#e8102c', pattern: 'halo' }, you: false }]} /></Stage>}
+      {view === 'podium-close' && <Stage camera={{ position: [0, 2.4, 3.6], fov: 30, target: [0, 1.9, 0] }} warm shadowScale={10} className="full"><Podium reduce={false} drivers={[
+        { primary: '#c8743c', secondary: '#f3e6d4', number: 9, helmet: H, you: true },
+        { primary: '#ff8a1f', secondary: '#1b1f27', number: 1, helmet: { ...H, primary: '#ff8a1f' }, you: false },
+        { primary: '#e8102c', secondary: '#f5d33c', number: 16, helmet: { ...H, primary: '#e8102c', pattern: 'halo' }, you: false }]} /></Stage>}
       {view === 'cabinet' && <Stage camera={{ position: [0, 0.2, 5.4], fov: 34 }} warm shadowY={-1.5} className="full"><Cabinet reduce={false} selected="a3" onSelect={() => {}} items={['2026-qatar','2026-monaco','2026-italy','2026-japan','2026-britain','2026-brazil'].map((r, i) => ({ id: 'a' + i, kind: 'podium' as const, position: ((i % 3) + 1) as 1 | 2 | 3, result: { roundId: r } as never })).concat([{ id: 'c', kind: 'champion', position: 1, season: 1 } as never])} /></Stage>}
     </div>
   );
