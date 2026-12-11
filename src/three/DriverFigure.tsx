@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { loft } from './geom';
 import { helmetMap, suitMap } from './textures';
@@ -15,23 +16,34 @@ interface Props {
   seg?: number;
 }
 
+const DARK = '#15171c'; // boots, palms, HANS
+const GRIP = '#2a2d34'; // silicone grip patches
+
 /**
- * A stylised driver: race suit and helmet in team colours with the race number. No face and no
- * likeness; every driver shares the same build, only colours and numbers change.
- * Faces +z. Feet at y = 0, about 1.8 units tall.
+ * A stylised driver, about 5½ helmets tall: race suit and helmet in team colours with the race number.
+ * No face and no likeness; every driver shares the build, only colours and numbers change.
+ * Proportions and kit details: docs/design/research-brief.md.
+ * Faces +z. Feet at y = 0, about 1.82 units tall. `seg` comes from the quality tier: the silhouette is
+ * the same on phones, only the segment counts drop.
  */
 export function DriverFigure({ primary, secondary, number, helmet, pose = 'stand', idle = true, seg = 32 }: Props) {
   const root = useRef<THREE.Group>(null);
   const armL = useRef<THREE.Group>(null);
   const armR = useRef<THREE.Group>(null);
+  const hi = seg >= 32;
+  const rs = hi ? 16 : 9; // radial segments for limbs
+  const cs = hi ? 6 : 3; // capsule cap segments
+  const sm = hi ? 4 : 2; // rounded-box smoothness
+
   const torsoGeo = useMemo(() => {
+    // x = height, w = depth, h = half-width (after standing it up)
     const g = loft([
-      { x: 0.86, y: 0, w: 0.115, h: 0.165, n: 2.6 },
-      { x: 1.0, y: 0, w: 0.12, h: 0.175, n: 2.6 },
-      { x: 1.18, y: 0, w: 0.13, h: 0.2, n: 2.8 },
-      { x: 1.34, y: 0, w: 0.125, h: 0.235, n: 3.4 },
-      { x: 1.43, y: 0, w: 0.1, h: 0.17, n: 2.6 },
-      { x: 1.5, y: 0, w: 0.06, h: 0.06, n: 2 },
+      { x: 0.86, y: 0, w: 0.118, h: 0.165, n: 2.6 }, // hips
+      { x: 1.02, y: 0, w: 0.112, h: 0.152, n: 2.6 }, // waist
+      { x: 1.22, y: 0, w: 0.135, h: 0.2, n: 2.8 }, // chest
+      { x: 1.36, y: 0, w: 0.128, h: 0.25, n: 3.6 }, // shoulders
+      { x: 1.45, y: 0, w: 0.098, h: 0.17, n: 2.6 },
+      { x: 1.52, y: 0, w: 0.058, h: 0.058, n: 2 }, // neck
     ], seg, 4, Math.PI);
     g.rotateZ(Math.PI / 2); // loft runs along x; stand it up
     // phase π puts the suit map's centre (chest number) at +z, the front
@@ -52,62 +64,104 @@ export function DriverFigure({ primary, secondary, number, helmet, pose = 'stand
     }
   });
 
-  const suitMat = <meshStandardMaterial color={primary} roughness={0.7} metalness={0.05} />;
-  const dark = <meshStandardMaterial color="#141519" roughness={0.6} />;
-  const armRot = pose === 'stand' ? 0.12 : pose === 'spray' ? 1.7 : 2.5;
+  const suitMat = <meshStandardMaterial color={primary} roughness={0.72} metalness={0.04} />;
+  const trimMat = <meshStandardMaterial color={secondary} roughness={0.68} metalness={0.04} />;
+  const darkMat = <meshStandardMaterial color={DARK} roughness={0.55} />;
+  const gripMat = <meshStandardMaterial color={GRIP} roughness={0.9} />;
+  const armRot = pose === 'stand' ? 0.1 : pose === 'spray' ? 1.7 : 2.5;
+  const elbow = pose === 'stand' ? -0.32 : pose === 'spray' ? -0.5 : -0.12; // negative bends the forearm forward
 
   return (
     <group ref={root}>
-      {/* boots */}
-      {[-0.1, 0.1].map(x => (
-        <mesh key={x} position={[x, 0.05, 0.04]} castShadow>
-          <capsuleGeometry args={[0.055, 0.12, 6, 12]} />
-          {dark}
-        </mesh>
+      {/* boots: slim racing boots with a thin sole and a tall ankle collar in the second colour */}
+      {[-1, 1].map(side => (
+        <group key={side} position={[side * 0.1, 0, 0.025]} rotation={[0, side * 0.06, 0]}>
+          <RoundedBox args={[0.098, 0.018, 0.244]} radius={0.008} smoothness={sm} position={[0, 0.009, 0.035]} castShadow>{gripMat}</RoundedBox>
+          <RoundedBox args={[0.094, 0.1, 0.236]} radius={0.046} smoothness={sm} position={[0, 0.062, 0.035]} castShadow>{darkMat}</RoundedBox>
+          <mesh position={[0, 0.13, -0.02]} castShadow>
+            <cylinderGeometry args={[0.068, 0.064, 0.09, rs]} />
+            {trimMat}
+          </mesh>
+        </group>
       ))}
-      {/* legs */}
-      {[-0.1, 0.1].map(x => (
-        <group key={x}>
-          <mesh position={[x, 0.32, 0]} castShadow><capsuleGeometry args={[0.072, 0.38, 6, 14]} />{suitMat}</mesh>
-          <mesh position={[x * 0.96, 0.7, 0]} castShadow><capsuleGeometry args={[0.085, 0.34, 6, 14]} />{suitMat}</mesh>
+      {/* legs: shin, knee, thigh */}
+      {[-1, 1].map(side => (
+        <group key={side}>
+          <mesh position={[side * 0.1, 0.34, 0]} castShadow><capsuleGeometry args={[0.068, 0.34, cs, rs]} />{suitMat}</mesh>
+          <mesh position={[side * 0.097, 0.7, 0]} castShadow><capsuleGeometry args={[0.086, 0.34, cs, rs]} />{suitMat}</mesh>
         </group>
       ))}
       {/* pelvis: a flattened capsule bridging the legs and the torso */}
-      <mesh position={[0, 0.88, 0]} rotation={[0, 0, Math.PI / 2]} scale={[1, 1, 0.72]} castShadow><capsuleGeometry args={[0.1, 0.13, 6, 16]} />{suitMat}</mesh>
+      <mesh position={[0, 0.88, 0]} rotation={[0, 0, Math.PI / 2]} scale={[1, 1, 0.74]} castShadow><capsuleGeometry args={[0.1, 0.13, cs, rs]} />{suitMat}</mesh>
       {/* torso */}
       <mesh geometry={torsoGeo} castShadow>
         <meshStandardMaterial map={suit} roughness={0.72} metalness={0.04} />
       </mesh>
-      {/* arms, pivoting at the shoulders */}
-      {[[-1, armL], [1, armR]].map(([side, ref]) => (
-        <group key={side as number} ref={ref as React.RefObject<THREE.Group>} position={[(side as number) * 0.27, 1.37, -0.01]} rotation={[0, 0, (side as number) * armRot]}>
-          <mesh position={[0, -0.17, 0]} castShadow><capsuleGeometry args={[0.058, 0.26, 6, 12]} />{suitMat}</mesh>
-          <mesh position={[0, -0.44, pose === 'stand' ? 0.02 : 0]} castShadow><capsuleGeometry args={[0.05, 0.24, 6, 12]} />
-            <meshStandardMaterial color={secondary} roughness={0.7} />
-          </mesh>
-          <mesh position={[0, -0.62, 0]} castShadow><sphereGeometry args={[0.058, 14, 12]} />{dark}</mesh>
+      {/* epaulettes (on a real suit, rescue handles) */}
+      {[-1, 1].map(side => (
+        <RoundedBox key={side} args={[0.13, 0.02, 0.07]} radius={0.008} smoothness={sm} position={[side * 0.19, 1.425, 0]} rotation={[0, 0, side * -0.32]}>{trimMat}</RoundedBox>
+      ))}
+      {/* arms, pivoting at the shoulders, bending at the elbow */}
+      {([[-1, armL], [1, armR]] as const).map(([side, ref]) => (
+        <group key={side} ref={ref} position={[side * 0.285, 1.385, -0.005]} rotation={[0, 0, side * armRot]}>
+          <mesh position={[0, -0.02, 0]}><sphereGeometry args={[0.07, rs, Math.round(rs * 0.75)]} />{suitMat}</mesh>
+          <mesh position={[0, -0.155, 0]} castShadow><capsuleGeometry args={[0.06, 0.2, cs, rs]} />{suitMat}</mesh>
+          <mesh position={[0, -0.3, 0]}><sphereGeometry args={[0.054, rs, Math.round(rs * 0.75)]} />{suitMat}</mesh>
+          <group position={[0, -0.3, 0]} rotation={[elbow, 0, 0]}>
+            <mesh position={[0, -0.12, 0]} castShadow><capsuleGeometry args={[0.052, 0.19, cs, rs]} />{suitMat}</mesh>
+            <Glove side={side} trim={trimMat} dark={darkMat} grip={gripMat} rs={rs} sm={sm} />
+          </group>
         </group>
       ))}
       {/* HANS collar */}
-      <mesh position={[0, 1.47, -0.02]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.1, 0.03, 8, 24, Math.PI * 1.4]} />
-        {dark}
+      <mesh position={[0, 1.49, -0.02]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.105, 0.032, hi ? 10 : 6, hi ? 28 : 16, Math.PI * 1.4]} />
+        {darkMat}
       </mesh>
-      {/* helmet: shell, visor, chin */}
-      <group position={[0, 1.64, 0.005]}>
+      {/* helmet: shell, visor, top spoiler */}
+      <group position={[0, 1.655, 0.005]}>
         <mesh castShadow>
-          <sphereGeometry args={[0.16, seg, Math.round(seg * 0.75)]} />
+          <sphereGeometry args={[0.168, seg, Math.round(seg * 0.75)]} />
           <meshPhysicalMaterial map={helmetTex} roughness={0.22} clearcoat={1} clearcoatRoughness={0.04} />
         </mesh>
         <mesh>
-          <sphereGeometry args={[0.164, seg, 12, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.36, Math.PI * 0.22]} />
+          <sphereGeometry args={[0.172, seg, 12, Math.PI * 0.12, Math.PI * 0.76, Math.PI * 0.36, Math.PI * 0.22]} />
           <meshPhysicalMaterial color="#0a0c11" roughness={0.04} metalness={0.7} clearcoat={1} />
         </mesh>
-        <mesh position={[0, 0.16, -0.01]} rotation={[0.1, 0, 0]}>
-          <boxGeometry args={[0.03, 0.012, 0.12]} />
-          {dark}
+        <mesh position={[0, 0.165, -0.02]} rotation={[0.12, 0, 0]}>
+          <boxGeometry args={[0.03, 0.012, 0.13]} />
+          {darkMat}
         </mesh>
       </group>
+    </group>
+  );
+}
+
+/**
+ * A racing glove in forearm space (hand hangs along -y, palm faces the body along -side·x):
+ * flared gauntlet cuff in the trim colour, dark hand with a silicone grip patch, pre-curved fingers as one block, thumb.
+ */
+function Glove({ side, trim, dark, grip, rs, sm }: { side: number; trim: React.ReactNode; dark: React.ReactNode; grip: React.ReactNode; rs: number; sm: number }) {
+  return (
+    <group position={[0, -0.25, 0]}>
+      {/* gauntlet cuff, wider toward the elbow */}
+      <mesh position={[0, 0.005, 0]} castShadow>
+        <cylinderGeometry args={[0.066, 0.052, 0.07, rs]} />
+        {trim}
+      </mesh>
+      {/* back of hand */}
+      <RoundedBox args={[0.054, 0.1, 0.092]} radius={0.024} smoothness={sm} position={[0, -0.07, 0.004]} castShadow>{dark}</RoundedBox>
+      {/* grip patch on the palm side */}
+      <RoundedBox args={[0.006, 0.07, 0.068]} radius={0.003} smoothness={1} position={[-side * 0.026, -0.075, 0.004]}>{grip}</RoundedBox>
+      {/* fingers, pre-curved toward the palm, overlapping the hand so it reads as one mitten */}
+      <group position={[0, -0.105, 0.004]} rotation={[0, 0, side * 0.28]}>
+        <RoundedBox args={[0.048, 0.07, 0.088]} radius={0.022} smoothness={sm} position={[0, -0.026, 0]} castShadow>{dark}</RoundedBox>
+      </group>
+      {/* thumb lies along the front of the palm */}
+      <mesh position={[-side * 0.01, -0.068, 0.05]} rotation={[0.22, 0, side * 0.18]} castShadow>
+        <capsuleGeometry args={[0.018, 0.04, 3, Math.max(6, rs - 6)]} />
+        {dark}
+      </mesh>
     </group>
   );
 }
