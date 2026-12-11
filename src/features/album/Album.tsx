@@ -11,6 +11,7 @@ import { useTilt, askTiltPermission } from '../../hooks/useTilt';
 import type { Weekend } from '../../types';
 import { StubFace, TicketFace } from '../weekend/Ticket';
 import { teamOf } from '../../store/derive';
+import { RaceLog } from './RaceLog';
 
 const CabinetScene = lazy(() => import('../../three/scenes/CabinetScene'));
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -137,6 +138,7 @@ function Stats() {
   const week = cells.slice(-7).reduce((a, c) => a + c.ms, 0);
   return (
     <div className="stats">
+      <RaceLog history={s.history} />
       <div className="stat-row num">
         <div><b>{(total / 3_600_000).toFixed(1)}</b><span>hours studied</span></div>
         <div><b>{minutes(week)}</b><span>this week</span></div>
