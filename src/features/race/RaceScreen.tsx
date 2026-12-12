@@ -10,6 +10,7 @@ import { roundById } from '../../data/calendar';
 import { ABSENCE, OVERTAKE, TYRES } from '../../config/balance';
 import { clock as fmt, lapTime } from '../../lib/format';
 import { engineer, type RadioMsg } from '../../lib/radio';
+import { racePlan, underSafetyCar } from '../../sim/events';
 import { buzz } from '../../lib/haptics';
 import { engineDie, jackThud, lightBeep, lightsOut, pitEngine, radioChirp, unlock, wheelGun } from '../../lib/sound';
 import { hash, rng } from '../../sim/rng';
@@ -18,6 +19,7 @@ import { teamById } from '../../data/teams';
 import { DEFAULT_HELMET } from '../../lib/helmets';
 import type { ActiveRace, TyreId } from '../../types';
 import { TrackMap } from './TrackMap';
+import { RaceIntro, type Crowd } from './RaceIntro';
 import { TimingTower } from './TimingTower';
 import { IconBack, IconFlag, IconMap, IconPlay, IconSpeaker, IconStop, IconTower } from '../icons';
 import { RaceAudio, type AudioMode } from '../../lib/raceAudio';
@@ -42,6 +44,30 @@ export function RaceScreen({ race }: { race: ActiveRace }) {
   const you = rows.find(r => r.car.isYou)!;
   const om = overtakeCharges(cfg, c);
   const sound = settings.sound;
+
+  // ── Race day arrival: played once per race, before the lights. A reload on the grid doesn't replay it.
+  const weekend = useRace(s => s.weekends.find(x => x.id === cfg.weekendId));
+  const introKey = `boxbox-intro-${race.id}`;
+  const [intro, setIntro] = useState(() => {
+    if (race.events.length > 0 || !weekend) return false;
+    try { return sessionStorage.getItem(introKey) !== '1'; } catch { return true; }
+  });
+  const crowdRef = useRef<Crowd | null>(null);
+  const endIntro = useCallback(() => {
+    setIntro(false);
+    try { sessionStorage.setItem(introKey, '1'); } catch { /* private mode: it may replay, that's all */ }
+  }, [introKey]);
+  // the crowd stays under the grid until the start, roars at lights out, then gives way to the race
+  useEffect(() => {
+    if (c.phase === 'grid') return;
+    const cr = crowdRef.current;
+    if (!cr) return;
+    crowdRef.current = null;
+    cr.cheer(1.3);
+    const t = window.setTimeout(() => cr.stop(3), 1800);
+    return () => clearTimeout(t);
+  }, [c.phase]);
+  useEffect(() => () => crowdRef.current?.stop(0.5), []);
 
   // ── Laps, sectors, tyres
   const lapPos = c.focusMs / cfg.lapMs;
@@ -132,6 +158,9 @@ export function RaceScreen({ race }: { race: ActiveRace }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => { if (!armed) return; const t = setTimeout(() => setArmed(false), 4000); return () => clearTimeout(t); }, [armed]);
   const [nextTyre, setNextTyre] = useState<TyreId>(cfg.weather === 'rain' ? 'inter' : stint.tyre === 'hard' ? 'medium' : 'hard');
+  const showerAt = racePlan(cfg).shower;
+  const rainNear = showerAt !== null && c.simMs / cfg.lapMs >= showerAt - 1.2;
+  useEffect(() => { if (rainNear && stint.tyre !== 'inter') setNextTyre('inter'); }, [rainNear, stint.tyre]);
   // ── Pit stop: arrive (car rolls in, jacks up, old wheels off) → hold (your break) → release.
   const driver = useRace(s => s.driver);
   const [pitAnim, setPitAnim] = useState<{ phase: PitPhase; at: number } | null>(null);
@@ -216,8 +245,17 @@ export function RaceScreen({ race }: { race: ActiveRace }) {
     audio.current?.update({ rpm: tele.rpm || 4000, speed: tele.speed, throttle: tele.throttle, gear: tele.gear, active: c.phase === 'green' && document.visibilityState === 'visible' });
   }, [tele, c.phase]);
 
-  const flagBar = (c.phase === 'away' || c.phase === 'pit' || dnf || c.phase === 'finished') && (
-    <div key={c.phase} className={`flagbar ${c.phase}`} role="status">
+  // Race events: the safety car and a passing shower, from the race's own plan.
+  const plan = racePlan(cfg);
+  const fieldLap = c.simMs / cfg.lapMs;
+  const scOut = c.phase === 'green' && underSafetyCar(plan, fieldLap);
+  const raining = cfg.weather === 'rain' || (plan.shower !== null && fieldLap >= plan.shower);
+  const rainSoon = plan.shower !== null && fieldLap >= plan.shower - 1.2;
+  const pitChoices: TyreId[] = cfg.weather === 'rain' ? ['inter'] : rainSoon ? ['inter', 'soft', 'medium', 'hard'] : ['soft', 'medium', 'hard'];
+  const showFlag = c.phase === 'away' || c.phase === 'pit' || dnf || c.phase === 'finished' || scOut;
+  const flagBar = showFlag && (
+    <div key={c.phase + (scOut ? '-sc' : '')} className={`flagbar ${scOut ? 'sc' : c.phase}`} role="status">
+      {scOut && <><b>Safety car</b><span>The field is bunching up. A stop now costs half the usual time.</span></>}
       {c.phase === 'away' && <><b>Yellow flag</b><span>You left the app. {strikesLeft - 1 > 0 ? `${strikesLeft - 1} more strike${strikesLeft - 1 > 1 ? 's' : ''} and you're out.` : 'One more and you are out.'}</span><em className="num">{fmt((c.awayLimitAt ?? now) - now)}</em></>}
       {c.phase === 'pit' && <><b>{releasing ? 'Releasing' : 'Car on the jacks'}</b><span>{releasing ? 'New tyres on, guns tightening.' : pitLeft > 0 ? 'Take your break. The field is holding.' : 'Over the allowance: the field is racing on.'}</span><em className="num">{pitLeft > 0 ? fmt(pitLeft) : `+${fmt(-pitLeft)}`}</em></>}
       {dnf && <><b>DNF</b><span>{c.dnfReason === 'retired' ? 'Retired from the race.' : c.dnfReason === 'strikes' ? 'Third strike. The stewards have black-flagged the car.' : 'Away too long. The car stopped on track.'}</span></>}
@@ -238,14 +276,14 @@ export function RaceScreen({ race }: { race: ActiveRace }) {
           </Suspense>
         ) : (
           <TrackMap track={track} rows={rows} phase={c.phase} lapFrac={lapFrac} dnfT={dnfT} dnfAt={dnf ? dnfAtRef.current : null}
-            rain={cfg.weather === 'rain'} reduce={reduce} follow={follow && c.phase !== 'grid'} />
+            rain={raining} reduce={reduce} follow={follow && c.phase !== 'grid'} />
         )}
 
         {/* top: where you are, how long is left, the switches */}
         <header className="r-top">
           <div className="r-where">
             <b>{(round?.name ?? track.name).replace(' Grand Prix', '')}</b>
-            <span className="num">Lap {c.phase === 'grid' ? 0 : lapNo}/{cfg.laps} · {cfg.weather === 'rain' ? 'Wet' : 'Dry'}</span>
+            <span className="num">Lap {c.phase === 'grid' ? 0 : lapNo}/{cfg.laps}, {raining ? (cfg.weather === 'rain' ? 'wet' : 'rain falling') : 'dry'}</span>
           </div>
           <div className="r-clock num" aria-label={`${fmt(raceLeft)} to the flag`}>
             <b>{fmt(raceLeft)}</b>
@@ -362,7 +400,7 @@ export function RaceScreen({ race }: { race: ActiveRace }) {
         {c.phase === 'pit' && (
           <>
             <div className="pit-tyres" role="radiogroup" aria-label="Fit tyres">
-              {(cfg.weather === 'rain' ? ['inter'] : ['soft', 'medium', 'hard'] as TyreId[]).map(t => (
+              {pitChoices.map(t => (
                 <button key={t} role="radio" aria-checked={nextTyre === t} className="tyre-pick compact" disabled={releasing} style={{ '--tyre': TYRES[t as TyreId].color } as React.CSSProperties} onClick={() => setNextTyre(t as TyreId)}>
                   <span className="tyre-dot sm">{TYRES[t as TyreId].label[0]}</span><span className="tp-text"><b>{TYRES[t as TyreId].label}</b><small className="num">~{stintLaps(t as TyreId, cfg.laps)} laps · ×{TYRES[t as TyreId].mult.toFixed(2)}</small></span>
                 </button>
@@ -377,6 +415,9 @@ export function RaceScreen({ race }: { race: ActiveRace }) {
           </button>
         )}
       </nav>
+      {intro && weekend && c.phase === 'grid' && (
+        <RaceIntro w={weekend} cfg={cfg} rows={rows} teamColor={teamById(cfg.teamId).color} sound={sound} reduce={reduce} onDone={endIntro} crowdRef={crowdRef} />
+      )}
     </main>
   );
 }

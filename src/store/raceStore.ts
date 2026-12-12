@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type {
-  ActiveRace, ActivityEntry, ActivityId, PartId, PlayerDriver, RaceEvent, RaceResult, Settings, Tab, TeamId, TyreId, Weekend,
+  ActiveRace, ActivityEntry, ActivityId, Setup, PartId, PlayerDriver, RaceEvent, RaceResult, Settings, Tab, TeamId, TyreId, Weekend,
 } from '../types';
 import { DRIVER, RND, TYRES, pointsFor, ABSENCE } from '../config/balance';
 import { nextRound, roundById } from '../data/calendar';
@@ -44,7 +44,7 @@ interface State extends SyncedState {
   leaveWeekend: () => void;
   ripTicket: () => void;
   startPractice: () => void;
-  finishPractice: (plan: string) => void;
+  finishPractice: (plan: string, setup?: Setup) => void;
   cancelPractice: () => void;
   startQuali: () => void;
   qualiAway: (away: boolean) => void;
@@ -79,6 +79,7 @@ const uiInit = {
 export const careerOf = (s: SyncedState): CareerSnapshot => ({
   teamId: teamOf(s), rnd: rndLevels(s), activity: s.activity, archetype: s.driver?.archetype ?? 'racer',
   wetRaceXp: wetRaceXp(s), code: s.driver?.code ?? 'YOU', number: s.driver?.number ?? 7, studyMin: studyMs(s) / 60_000,
+  races: s.history.length,
 });
 
 export const useRace = create<State>()(
@@ -112,7 +113,7 @@ export const useRace = create<State>()(
 
         startPractice: () => set({ practiceStartedAt: Date.now() }),
         cancelPractice: () => set({ practiceStartedAt: null }),
-        finishPractice: plan => { patchWeekend({ practice: { plan: plan.trim(), doneAt: Date.now() } }); set({ practiceStartedAt: null }); },
+        finishPractice: (plan, setup) => { patchWeekend({ practice: { plan: plan.trim(), doneAt: Date.now(), setup } }); set({ practiceStartedAt: null }); },
 
         startQuali: () => set({ qualiStartedAt: Date.now(), qualiAwayAt: null }),
         qualiAway: away => {
@@ -131,7 +132,7 @@ export const useRace = create<State>()(
           const w = weekend();
           if (!w || !s.qualiStartedAt) return;
           const focusMs = aborted ? 0 : Math.min(Date.now() - s.qualiStartedAt, QUALI_MS);
-          const base = raceConfig({ career: careerOf(s), roundId: w.roundId, laps: w.laps, seed: w.seed, weather: w.weather, gridSlot: 1, startTyre: 'medium', weekendId: w.id });
+          const base = raceConfig({ career: careerOf(s), roundId: w.roundId, laps: w.laps, seed: w.seed, weather: w.weather, gridSlot: 1, startTyre: 'medium', weekendId: w.id, setup: w.practice?.setup });
           const q = qualify(base, aborted);
           patchWeekend({ quali: { grid: q.grid, focusMs, aborted, lapF1Ms: aborted ? 0 : q.lapF1Ms, doneAt: Date.now() } });
           set({ qualiStartedAt: null, qualiAwayAt: null });
@@ -144,7 +145,7 @@ export const useRace = create<State>()(
           const fieldSize = teamOf(s) === 'kestrel' ? 23 : 22;
           const cfg = raceConfig({
             career: careerOf(s), roundId: w.roundId, laps: w.laps, seed: w.seed, weather: w.weather,
-            gridSlot: w.quali ? Math.min(fieldSize, w.quali.grid) : fieldSize, startTyre: tyre, weekendId: w.id, plan: w.practice?.plan,
+            gridSlot: w.quali ? Math.min(fieldSize, w.quali.grid) : fieldSize, startTyre: tyre, weekendId: w.id, plan: w.practice?.plan, setup: w.practice?.setup,
           });
           set({ active: { id: uid(), config: cfg, events: [], updatedAt: Date.now() } });
         },

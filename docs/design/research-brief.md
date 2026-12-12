@@ -260,3 +260,37 @@ champagne spray is hard to judge in a headless browser running at a few frames a
   - the best-value part for the next circuit
   - the weakest skill and the training that builds it
 - **Training:** Run replaces Swim (same slot: Wet weather). Old saves and synced entries convert automatically.
+
+## Race day events and material pass (Dec 2026)
+
+### Race engine
+- **Safety car:** 25% of races, set from the race seed. The field bunches up and a stop under it costs half.
+- **Showers:** in dry races at circuits that see rain. Slicks lose grip; intermediates are offered in the pit.
+- **Cold tyres:** the first lap after a stop is slower.
+- **Rookie help:** a new player's team pace gap starts at 55% and grows to its full size over eight races.
+  A first race with qualifying now averages P16, where before it was always P21–P23.
+- **Car setup:** chosen in practice. Running practice tells you what the circuit rewards.
+- **Checks:** `npm run events:check` verifies each effect. `balance:check` now follows the engineer's calls.
+  - A safety car in 35% of races with 30% of gaps kept slowed the title race by about 25%.
+  - 25% of races with half of each gap kept keeps podium and win timings within about 2 h of before.
+
+### Material pass (design-craft, Operate mode, existing system)
+- **Glass:** only on layers with something moving behind them: the tab bar, race HUD telemetry, radio and switches.
+  It uses the measured recipe (blur 20, saturation 1.35, top sheen, edge at 20%, soft shadow), with fallbacks for no
+  backdrop-filter and for reduced transparency.
+- **Hierarchy:** the card holding a screen's main action (Grand Prix card, race setup, debrief) sits one step above
+  the rest.
+- **Garage hero:** a garage bay (back wall, overhead strip light, epoxy floor lit in team colour) instead of an
+  empty dark box.
+- **Overtake button:** energy blue instead of lilac. Purple stays for fastest sectors, its meaning in F1.
+- **Race dock on phones:** a grid, so "Box, box" never wraps.
+
+### Race day arrival (RaceIntro)
+- **When it plays:** between "Go to the grid" and the start lights, once per race. Reloading on the grid doesn't replay it. Skip with the button, Escape or Enter.
+- **Scenes** (about ten seconds in all):
+  1. The turnstile scans your stub, with a beep and "Admitted, gate and grandstand".
+  2. The circuit outline draws itself under the Grand Prix name, with the day's conditions.
+  3. The grid fills from pole to your slot, and the engineer does a radio check.
+- **Sound:** a synthesised crowd murmur builds through the intro, stays under the grid, roars at lights out, then fades. All Web Audio, no files.
+- **Conditions:** air temperature, track temperature and wind come from the race seed, within the weather the race already has.
+- **Reduced motion:** a single still card (grid, conditions) with a "To the grid" button.

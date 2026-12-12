@@ -12,16 +12,24 @@ import { useNow } from '../../hooks/useNow';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import { clock, lapTime, minutes } from '../../lib/format';
 import { buzz } from '../../lib/haptics';
-import type { TyreId, Weekend as W } from '../../types';
+import { unlock } from '../../lib/sound';
+import type { Setup, TyreId, Weekend as W } from '../../types';
+import { TRACK_POWER } from '../../config/balance';
 import { TicketRip } from './Ticket';
 import { trackPath } from '../../lib/trackPath';
 import { IconBack, IconFlag, IconPlay } from '../icons';
 
 const ease = [0.22, 1, 0.36, 1] as const;
 
+const SETUPS: [Setup, string][] = [['downforce', 'Downforce'], ['balanced', 'Balanced'], ['speed', 'Top speed']];
+
 function Practice({ w }: { w: W }) {
   const { practiceStartedAt, startPractice, finishPractice, cancelPractice, settings } = useRace();
   const [plan, setPlan] = useState(w.practice?.plan ?? '');
+  const [setup, setSetup] = useState<Setup>(w.practice?.setup ?? 'balanced');
+  const power = TRACK_POWER[roundById(w.roundId)?.trackId ?? ''] ?? 0.5;
+  // Running practice is what tells you how the circuit behaves.
+  const read = power > 0.65 ? 'Long straights here: top speed pays.' : power < 0.35 ? 'Twisty circuit: downforce pays.' : 'A balanced circuit: a middle setup works.'
   const now = useNow(250, !!practiceStartedAt);
   useWakeLock(settings.wakeLock && !!practiceStartedAt);
   const left = practiceStartedAt ? Math.max(0, PRACTICE_MS - (now - practiceStartedAt)) : PRACTICE_MS;
@@ -37,10 +45,17 @@ function Practice({ w }: { w: W }) {
       <textarea id="plan" className="field area" rows={4} value={plan} maxLength={600}
         placeholder={'Stint 1: chapter 3 problems\nStint 2: past paper Q4–6\nAfter the stop: flashcards'}
         onChange={e => setPlan(e.target.value)} aria-label="Session plan" />
+      <span className="label" id="setup-l">Car setup</span>
+      <div className="seg setup-seg" role="group" aria-labelledby="setup-l">
+        {SETUPS.map(([k, label]) => (
+          <button key={k} aria-pressed={setup === k} disabled={done} onClick={() => setSetup(k)}><strong>{label}</strong></button>
+        ))}
+      </div>
+      <p className="setup-read">{practiceStartedAt || done ? read : 'Run practice to learn what this circuit rewards.'}</p>
       {practiceStartedAt ? (
         <div className="session-run">
           <span className="big-clock num" aria-live="off">{clock(left)}</span>
-          <button className="btn btn-primary" disabled={left > 0 || !plan.trim()} onClick={() => { finishPractice(plan); buzz('light'); }}>
+          <button className="btn btn-primary" disabled={left > 0 || !plan.trim()} onClick={() => { finishPractice(plan, setup); buzz('light'); }}>
             {left > 0 ? 'Planning…' : 'Save plan'}
           </button>
           <button className="btn btn-ghost" onClick={cancelPractice}>Stop</button>
@@ -48,7 +63,7 @@ function Practice({ w }: { w: W }) {
       ) : (
         <div className="session-run">
           <button className="btn btn-ghost" onClick={startPractice} disabled={done}><IconPlay />{done ? 'Done' : 'Start practice'}</button>
-          {!done && plan.trim() && <button className="link" onClick={() => finishPractice(plan)}>Save plan without the timer (no credits)</button>}
+          {!done && plan.trim() && <button className="link" onClick={() => finishPractice(plan, setup)}>Save plan without the timer (no credits)</button>}
         </div>
       )}
     </section>
@@ -144,7 +159,7 @@ function RaceSetup({ w }: { w: W }) {
             : 'Short race, no mandatory stop. Box any time you need a break.'}
         {!rain && <> {advice.why}</>}
       </p>
-      <button className="btn btn-primary btn-xl" onClick={() => lineUp(tyre)}><IconFlag />Go to the grid</button>
+      <button className="btn btn-primary btn-xl" onClick={() => { if (useRace.getState().settings.sound) unlock(); lineUp(tyre); }}><IconFlag />Go to the grid</button>
     </section>
   );
 }

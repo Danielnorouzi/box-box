@@ -225,3 +225,60 @@ export function paperSwish() {
   const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.08); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
   n.connect(bp).connect(g).connect(c.destination); n.start(t);
 }
+
+/** Turnstile scanner: two quick high blips, the second higher, as the barcode reads. */
+export function scanBeep() {
+  const c = unlock();
+  if (!c) return;
+  const t = c.currentTime;
+  [[1568, 0], [2093, 0.11]].forEach(([f, dt]) => {
+    const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f;
+    const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3800;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t + dt); g.gain.linearRampToValueAtTime(0.05, t + dt + 0.005);
+    g.gain.setValueAtTime(0.05, t + dt + 0.07); g.gain.exponentialRampToValueAtTime(0.0001, t + dt + 0.1);
+    o.connect(lp).connect(g).connect(c.destination); o.start(t + dt); o.stop(t + dt + 0.12);
+  });
+}
+
+/**
+ * Grandstand crowd: a murmur (noise shaped around voice frequencies, slowly breathing) with swells of cheering.
+ * Returns a handle to swell it and to fade it out, e.g. at lights out.
+ */
+export function crowd(level = 0.5) {
+  const c = unlock();
+  if (!c) return null;
+  const t = c.currentTime;
+  const out = c.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.09 * level, t + 2.5);
+  out.connect(c.destination);
+  const src = c.createBufferSource(); src.buffer = noiseBuffer(c, 4); src.loop = true;
+  // voices sit around 300 Hz to 3 kHz; two bands give the murmur some body
+  const b1 = c.createBiquadFilter(); b1.type = 'bandpass'; b1.frequency.value = 550; b1.Q.value = 0.8;
+  const b2 = c.createBiquadFilter(); b2.type = 'bandpass'; b2.frequency.value = 1700; b2.Q.value = 1.1;
+  const g2 = c.createGain(); g2.gain.value = 0.45;
+  // a slow breath in the level, so it never sounds like static
+  const lfo = c.createOscillator(); lfo.frequency.value = 0.13;
+  const lfoG = c.createGain(); lfoG.gain.value = 0.25;
+  const body = c.createGain(); body.gain.value = 1;
+  lfo.connect(lfoG).connect(body.gain);
+  src.connect(b1).connect(body); src.connect(b2).connect(g2).connect(body);
+  body.connect(out);
+  src.start(t); lfo.start(t);
+  const cheer = (strength = 1) => {
+    const n = c.currentTime;
+    const s = c.createBufferSource(); s.buffer = noiseBuffer(c, 3);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.6;
+    bp.frequency.setValueAtTime(900, n); bp.frequency.linearRampToValueAtTime(1500, n + 0.8);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, n);
+    g.gain.exponentialRampToValueAtTime(0.06 * strength * level, n + 0.5); g.gain.exponentialRampToValueAtTime(0.0001, n + 2.8);
+    s.connect(bp).connect(g).connect(c.destination); s.start(n);
+  };
+  return {
+    cheer,
+    stop: (fade = 1.5) => {
+      const n = c.currentTime;
+      out.gain.cancelScheduledValues(n); out.gain.setValueAtTime(out.gain.value, n); out.gain.exponentialRampToValueAtTime(0.0001, n + fade);
+      setTimeout(() => { try { src.stop(); lfo.stop(); } catch { /* already stopped */ } }, fade * 1000 + 100);
+    },
+  };
+}
