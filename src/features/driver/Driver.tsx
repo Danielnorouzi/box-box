@@ -3,7 +3,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { useRace } from '../../store/raceStore';
 import { driverSkills, offers, studyMs, teamOf } from '../../store/derive';
 import { DRIVER, LADDER } from '../../config/balance';
-import { TEAMS, teamById } from '../../data/teams';
+import { TEAMS, teamById, markerColor } from '../../data/teams';
 import { capRemaining, dayKey, SKILLS } from '../../sim/progression';
 import { rivalHelmet, DEFAULT_HELMET } from '../../lib/helmets';
 import { buzz } from '../../lib/haptics';
@@ -127,7 +127,7 @@ export function Driver() {
   if (editing) return <CreateDriver onDone={() => setEditing(false)} />;
   const d = s.driver!;
   return (
-    <main className="page driver">
+    <main className="page driver" style={{ '--team': markerColor(team) } as React.CSSProperties}>
       <section className="driver-hero">
         <div className="driver-stage"><Suspense fallback={<div className="driver-fallback" />}>
           <DriverScene figs={[{ primary: team.color, secondary: team.color2, number: d.number, helmet: d.helmet ?? DEFAULT_HELMET }]} reduce={reduce} className="driver-canvas tall" label="Your driver" />
