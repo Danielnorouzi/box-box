@@ -11,6 +11,7 @@
     "build:artifact": "tsc -b && vite build --mode artifact --outDir dist-artifact && node scripts/inline-artifact.mjs",
     "balance:check": "rolldown scripts/balance-check.ts --platform node -o node_modules/.cache/balance.mjs && node node_modules/.cache/balance.mjs",
     "events:check": "rolldown scripts/events-check.ts --platform node -o node_modules/.cache/events.mjs && node node_modules/.cache/events.mjs",
+    "map:check": "rolldown scripts/map-check.ts --platform node -o node_modules/.cache/map.mjs && node node_modules/.cache/map.mjs",
     "pit:check": "rolldown scripts/pit-check.ts --platform node -o node_modules/.cache/pit.mjs && node node_modules/.cache/pit.mjs"
   },
   "dependencies": {

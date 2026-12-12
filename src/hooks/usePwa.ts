@@ -12,7 +12,17 @@ let needRefresh = false;
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e as InstallEvent; ping(); });
   window.addEventListener('appinstalled', () => { deferred = null; ping(); });
-  updateSW = registerSW({ onNeedRefresh() { needRefresh = true; ping(); } }) ?? null;
+  updateSW = registerSW({
+    onNeedRefresh() { needRefresh = true; ping(); },
+    // A home-screen app on a phone mostly resumes rather than reloads, so it would only notice a new version
+    // after a full restart. Ask the server whenever the app comes back to the front, and hourly while open.
+    onRegisteredSW(_url: string, reg: ServiceWorkerRegistration | undefined) {
+      if (!reg) return;
+      const check = () => { if (navigator.onLine !== false) void reg.update().catch(() => { /* offline: next time */ }); };
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
+      window.setInterval(check, 60 * 60 * 1000);
+    },
+  }) ?? null;
 }
 
 export function usePwa() {

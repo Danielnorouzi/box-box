@@ -43,6 +43,20 @@ function CarShape({ color, you }: { color: string; you: boolean }) {
   );
 }
 
+/**
+ * A rival's name tag, pushed out on the side away from your car so the two never overlap. A car that is
+ * practically on top of yours gets no tag at all: the timing tower and the HUD line name it.
+ */
+function RivalTag({ x, y, yx, yy, k, text }: { x: number; y: number; yx: number; yy: number; k: number; text: string }) {
+  const dx = x - yx, dy = y - yy, dist = Math.hypot(dx, dy);
+  if (dist < 24 * k) return null;
+  const off = 28 * k;
+  return (
+    <text x={(dx / dist) * off} y={(dy / dist) * off} className="car-tag" textAnchor="middle" dominantBaseline="middle"
+      style={k > 1 ? { fontSize: 13 * k * 1.5 } : undefined}>{text}</text>
+  );
+}
+
 export function TrackMap({ track, rows, phase, lapFrac, dnfT, dnfAt, rain, reduce, follow }: Props) {
   const { d, at } = trackPath(track);
   const trace = useMemo(() => lapTrace(track), [track]);
@@ -67,6 +81,8 @@ export function TrackMap({ track, rows, phase, lapFrac, dnfT, dnfAt, rain, reduc
   const vb = follow ? `${yx - span / 2} ${yy - span * 0.42} ${span} ${span}` : `-40 -40 ${w + 80} ${h + 80}`;
   // label only the cars you're racing: directly ahead and behind
   const near = (r: Row) => !r.dnf && Math.abs(r.position - you.position) === 1;
+  // The whole-circuit view squeezes ~1080 track units into a few hundred pixels: draw its marks bigger.
+  const k = follow ? 1 : 1.8;
 
   return (
     <svg viewBox={vb} className={`map ${phase}${rain ? ' rain' : ''}${follow ? ' follow' : ''}`} preserveAspectRatio="xMidYMid meet"
@@ -92,8 +108,8 @@ export function TrackMap({ track, rows, phase, lapFrac, dnfT, dnfAt, rain, reduc
         return (
           <g key={r.car.code} opacity={r.dnf ? 0.3 : 1} transform={`translate(${x} ${y})`}>
             {follow ? <g transform={`rotate(${hd}) scale(${0.9})`}><CarShape color={r.car.color} you={false} /></g>
-              : <circle r={10} fill={r.car.color} stroke="#0b0c0f" strokeWidth={3} />}
-            {follow && near(r) && <text y={-16} className="car-tag" textAnchor="middle">{r.car.code} · P{r.position}</text>}
+              : <circle r={10 * k} fill={r.car.color} stroke="#0b0c0f" strokeWidth={3 * k} />}
+            {near(r) && <RivalTag x={x} y={y} yx={yx} yy={yy} k={k} text={`${r.car.code} · P${r.position}`} />}
           </g>
         );
       })}
@@ -101,8 +117,8 @@ export function TrackMap({ track, rows, phase, lapFrac, dnfT, dnfAt, rain, reduc
       <circle cx={yx} cy={yy} r={60 * (follow ? 0.7 : 1)} fill="url(#youGlow)" opacity={phase === 'green' ? 1 : 0.4} />
       <g transform={`translate(${yx} ${yy})`}>
         {follow ? <g transform={`rotate(${heading}) scale(1.2)`}><CarShape color={you.car.color} you /></g>
-          : <circle r={14} fill={you.car.color} stroke="#fff" strokeWidth={4} />}
-        <text x={follow ? 0 : 26} y={follow ? -24 : 8} textAnchor={follow ? 'middle' : 'start'} className="car-label" style={{ fontSize: 26 * (follow ? 0.75 : 1) }}>
+          : <circle r={14 * k} fill={you.car.color} stroke="#fff" strokeWidth={4 * k} />}
+        <text x={follow ? 0 : 40} y={follow ? -24 : 14} textAnchor={follow ? 'middle' : 'start'} className="car-label" style={{ fontSize: follow ? 19.5 : 44 }}>
           {phase === 'pit' ? 'IN PIT' : dnfAt !== null ? 'DNF' : `YOU · P${you.position}`}
         </text>
       </g>
