@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { PartId } from '../../types';
 
 /**
@@ -144,7 +145,8 @@ function Art({ part, c }: { part: PartId; c: string }) {
   }
 }
 
-export function PartArt({ part, color, level, label }: { part: PartId; color: string; level: number; label: string }) {
+/** The line drawing: shown while the render is made, and kept if WebGL isn't available. */
+function Drawing({ part, color, level, label }: { part: PartId; color: string; level: number; label: string }) {
   return (
     <svg className={`part-art part-${part}`} viewBox="0 0 240 150" role="img" aria-label={`${label}, technical drawing`} data-level={level}>
       <defs>
@@ -155,5 +157,34 @@ export function PartArt({ part, color, level, label }: { part: PartId; color: st
       <rect width="240" height="150" fill={`url(#grid-${part})`} />
       <g className="ink"><Art part={part} c={color} /></g>
     </svg>
+  );
+}
+
+// Render one part at a time so a screen of nine doesn't stall the main thread in one go.
+let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * A 3D render of the component at its current development level (see src/three/parts.ts), made once
+ * offscreen and shown as an image. The three.js code loads only when this screen opens.
+ */
+export function PartArt({ part, color, level, label }: { part: PartId; color: string; level: number; label: string }) {
+  const key = `${part}|${level}|${color}`;
+  const [img, setImg] = useState<{ key: string; url: string } | null>(null);
+  useEffect(() => {
+    let live = true;
+    const job = queue.then(async () => {
+      if (!live) return;
+      const { renderPart } = await import('../../three/parts');
+      const url = await renderPart(part, level, color);
+      if (live) setImg({ key: `${part}|${level}|${color}`, url });
+    }).catch(() => { /* no WebGL: the drawing stays */ });
+    queue = job;
+    return () => { live = false; };
+  }, [part, level, color]);
+  // keep the previous level's render up until the new one is ready, so the card doesn't flash
+  if (!img) return <Drawing part={part} color={color} level={level} label={label} />;
+  return (
+    <img className={`part-art part-render${img.key === key ? '' : ' stale'}`} src={img.url} width={480} height={300}
+      alt={`${label}, development level ${level}`} data-level={level} />
   );
 }
