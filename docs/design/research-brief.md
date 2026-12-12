@@ -147,6 +147,15 @@ soft knees, feet wider, hips and shoulders turned against each other); P2 claps 
 helmets 10% smaller with a bright slanted reflection streak on the visor; a fine twill bump on the suit fabric;
 a steep rim light from behind; contact shadows on by default, one under each boot, kept on the floor after posing.
 
+Fourth pass ("they look fat"): the body was being inflated to fake a loose suit. Now the body is slim and
+athletic (MakeHuman weight 0.32: drivers are light), with real proportions: crotch at about half height, shoulders
+clearly wider than hips, no bottom or crotch shape, nipples flattened. The suit is its own mesh layered over it,
+cut as a garment: sleeves and trouser legs are straight tubes pushed out from the limbs (never pulled in), the
+torso is a box from chest to hip, and the trouser hems sit over the boot tops with a little bunching. Boots are
+made from the bare leg so the hem covers them. Helmets are slightly taller than wide and sit lower over the chin.
+I couldn't download a real podium photo to overlay (image hosts are blocked in this sandbox), so the proportions
+were checked against standard figure-drawing measurements instead.
+
 Still weak: faces are always hidden (fine for racers), the build is still an athletic mannequin underneath, and the
 champagne spray is hard to judge in a headless browser running at a few frames a second.
 

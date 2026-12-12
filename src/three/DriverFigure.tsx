@@ -93,6 +93,8 @@ function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = tru
     const wristL = wrist(bones.hand_l), wristR = wrist(bones.hand_r);
     // Suit projection uses rest-pose positions in the model's own space, so it doesn't depend on where the figure stands.
     const p = new THREE.Vector3();
+    // the suit artwork is laid out for a body whose collar is at 1.52 m; scale heights to this body
+    const k = 1.52 / bones.neck_01.getWorldPosition(new THREE.Vector3()).y;
     scene.traverse(o => {
       const m = o as THREE.SkinnedMesh;
       if (!m.isSkinnedMesh || (m.material as THREE.Material).name !== 'suit') return;
@@ -103,7 +105,7 @@ function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = tru
         const front = p.z >= 0;
         const u = THREE.MathUtils.clamp((front ? p.x : -p.x) / 0.62 + 0.5, 0, 1);
         uv[i * 2] = front ? u * 0.5 : 0.5 + u * 0.5;
-        uv[i * 2 + 1] = p.y / 1.8;
+        uv[i * 2 + 1] = (p.y * k) / 1.8;
       }
       m.geometry = m.geometry.clone();
       m.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
@@ -124,7 +126,7 @@ function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = tru
       m.frustumCulled = false; // skinned bounds don't follow poses
       const name = (m.material as THREE.Material).name;
       const old = m.material as THREE.Material;
-      if (name === 'suit') m.material = new THREE.MeshStandardMaterial({ name, map: suitTex, bumpMap: folds, bumpScale: 0.9, roughness: 0.78, metalness: 0.02 });
+      if (name === 'suit') m.material = new THREE.MeshStandardMaterial({ name, map: suitTex, bumpMap: folds, bumpScale: 1.5, roughness: 0.78, metalness: 0.02 });
       else if (name === 'glove') m.material = new THREE.MeshStandardMaterial({ name, color: secondary, roughness: 0.6 });
       else if (name === 'boot') m.material = new THREE.MeshStandardMaterial({ name, color: DARK, roughness: 0.45 });
       else m.material = new THREE.MeshStandardMaterial({ name, color: BALACLAVA, roughness: 0.85 });
@@ -171,7 +173,7 @@ function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = tru
 function HelmetShell({ tex, seg }: { tex: THREE.Texture; seg: number }) {
   const visor = useMemo(() => visorMask(), []);
   return (
-    <group scale={0.9} position={[0, -0.03, 0.004]}>
+    <group scale={[0.9, 0.99, 0.93]} position={[0, -0.05, 0.006]}>
       <mesh castShadow>
         <sphereGeometry args={[0.152, seg, Math.round(seg * 0.75)]} />
         <meshPhysicalMaterial map={tex} roughness={0.22} clearcoat={1} clearcoatRoughness={0.04} />
@@ -206,12 +208,12 @@ function HelmetShell({ tex, seg }: { tex: THREE.Texture; seg: number }) {
 function Collar({ primary, secondary, seg }: { primary: string; secondary: string; seg: number }) {
   return (
     <group>
-      <mesh position={[0, 0.03, 0]}>
-        <cylinderGeometry args={[0.068, 0.082, 0.075, seg, 1, true]} />
+      <mesh position={[0, 0.05, 0]}>
+        <cylinderGeometry args={[0.064, 0.082, 0.115, seg, 1, true]} />
         <meshStandardMaterial color={primary} roughness={0.8} side={THREE.DoubleSide} />
       </mesh>
-      <mesh position={[0, 0.068, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.068, 0.007, 6, seg]} />
+      <mesh position={[0, 0.107, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.064, 0.007, 6, seg]} />
         <meshStandardMaterial color={secondary} roughness={0.7} />
       </mesh>
       <mesh position={[0, 0.0, -0.025]} rotation={[Math.PI / 2 - 0.2, 0, 0]}>
@@ -228,11 +230,11 @@ function Cuff({ color, seg }: { color: string; seg: number }) {
   return (
     <group position={[0, -0.022, 0]}>
       <mesh castShadow>
-        <cylinderGeometry args={[0.046, 0.054, 0.075, n, 1, true]} />
+        <cylinderGeometry args={[0.041, 0.048, 0.07, n, 1, true]} />
         <meshStandardMaterial color={color} roughness={0.6} side={THREE.DoubleSide} />
       </mesh>
       <mesh position={[0, 0.006, 0]}>
-        <cylinderGeometry args={[0.0495, 0.0515, 0.016, n, 1, true]} />
+        <cylinderGeometry args={[0.0445, 0.0465, 0.016, n, 1, true]} />
         <meshStandardMaterial color={DARK} roughness={0.5} side={THREE.DoubleSide} />
       </mesh>
     </group>
@@ -433,8 +435,8 @@ function applyPose(b: Record<string, THREE.Bone>, rest: Record<string, THREE.Qua
       aim(low, hd, dir(side * 0.05, 0.75, 0.6));
       curl = 0.95;
     } else {
-      aim(up, low, dir(side * 0.16, -1, 0.03));
-      aim(low, hd, dir(side * 0.06, -1, 0.3));
+      aim(up, low, dir(side * 0.1, -1, 0.02));
+      aim(low, hd, dir(side * 0.04, -1, 0.26)); // a slight elbow bend
       twist(low, hd, side * 0.9); // palms in toward the legs
       curl = 0.2;
     }
@@ -478,13 +480,13 @@ function suitMap(primary: string, secondary: string, number: number) {
     }
     // belt line
     g.fillStyle = 'rgba(0,0,0,0.32)';
-    g.fillRect(X(half, -0.31), Y(1.05), X(half, 0.31) - X(half, -0.31), Y(0.99) - Y(1.05));
+    g.fillRect(X(half, -0.31), Y(1.09), X(half, 0.31) - X(half, -0.31), Y(1.03) - Y(1.09));
     g.fillStyle = 'rgba(255,255,255,0.18)';
-    g.fillRect(X(half, -0.31), Y(1.05), X(half, 0.31) - X(half, -0.31), 2);
+    g.fillRect(X(half, -0.31), Y(1.09), X(half, 0.31) - X(half, -0.31), 2);
     if (half === 0) {
       // zip from the collar to the belt, with its pull
-      g.fillStyle = 'rgba(0,0,0,0.38)'; g.fillRect(X(0, -0.006), Y(1.52), X(0, 0.006) - X(0, -0.006), Y(1.05) - Y(1.52));
-      g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(X(0, -0.0015), Y(1.52), 2, Y(1.05) - Y(1.52));
+      g.fillStyle = 'rgba(0,0,0,0.38)'; g.fillRect(X(0, -0.006), Y(1.52), X(0, 0.006) - X(0, -0.006), Y(1.09) - Y(1.52));
+      g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(X(0, -0.0015), Y(1.52), 2, Y(1.09) - Y(1.52));
       g.fillStyle = '#c9ced6'; g.fillRect(X(0, -0.007), Y(1.5), X(0, 0.007) - X(0, -0.007), Y(1.46) - Y(1.5));
     }
     // number: on the chest beside the zip, bigger between the shoulders on the back

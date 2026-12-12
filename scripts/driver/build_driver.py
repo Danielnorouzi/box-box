@@ -23,26 +23,29 @@ for o in list(bpy.data.objects):
     bpy.data.objects.remove(o, do_unlink=True)
 
 macro = {
-    'gender': 1.0, 'age': 0.5, 'muscle': 0.68, 'weight': 0.42, 'proportions': 0.7, 'height': 0.5,
+    'gender': 1.0, 'age': 0.45, 'muscle': 0.55, 'weight': 0.32, 'proportions': 1.0, 'height': 0.52,
     'cupsize': 0.5, 'firmness': 0.5, 'race': {'asian': 0.33, 'caucasian': 0.33, 'african': 0.34},
 }
 body = HumanService.create_human(mask_helpers=True, detailed_helpers=False, extra_vertex_groups=False,
                                  feet_on_ground=False, scale=0.1, macro_detail_dict=macro)
-# Shorter, thicker arms; a thicker neck and broader shoulders: a driver's build, not a catwalk model's.
+# A slim, athletic adult (racing drivers are light): about 7.5 heads tall, crotch at half height, shoulders about
+# two head widths and clearly wider than the hips (about 1.5), no bottom or crotch shape. The loose suit is shaped
+# separately below, on top of this body.
 import os
 from bl_ext.user_default.mpfb.services.targetservice import TargetService  # noqa: E402
 from bl_ext.user_default.mpfb.services.locationservice import LocationService  # noqa: E402
 targets = {
-    'arms/measure-upperarm-length-decr': 1.0, 'arms/measure-lowerarm-length-decr': 0.8,
-    'arms/measure-upperarm-circ-incr': 0.6,
-    'arms/l-lowerarm-scale-horiz-incr': 0.45, 'arms/r-lowerarm-scale-horiz-incr': 0.45,
-    'arms/l-lowerarm-scale-depth-incr': 0.4, 'arms/r-lowerarm-scale-depth-incr': 0.4,
-    'neck/measure-neck-circ-incr': 0.9, 'neck/neck-scale-horiz-incr': 0.5, 'neck/neck-scale-depth-incr': 0.4,
-    'torso/measure-shoulder-dist-incr': 0.5, 'torso/torso-muscle-dorsi-incr': 0.4,
-    'torso/torso-muscle-pectoral-decr': 0.6,
-    # a straight, boxy torso: race suits hang off the shoulders instead of following the waist
-    'torso/measure-waist-circ-incr': 0.9, 'torso/torso-vshape-decr': 0.6, 'stomach/stomach-pregnant-incr': 0.12,
-    'torso/measure-hips-circ-incr': 0.2,
+    'legs/upperlegs-height-incr': 0.4, 'legs/l-leg-valgus-incr': 0.25, 'legs/r-leg-valgus-incr': 0.25,
+    'legs/l-upperleg-fat-decr': 0.4, 'legs/r-upperleg-fat-decr': 0.4,
+    'arms/measure-upperarm-length-incr': 0.15, 'arms/measure-lowerarm-length-incr': 0.25,
+    'arms/l-upperarm-shoulder-muscle-decr': 0.5, 'arms/r-upperarm-shoulder-muscle-decr': 0.5,
+    'hands/l-hand-scale-decr': 0.7, 'hands/r-hand-scale-decr': 0.7,
+    'neck/measure-neck-circ-incr': 0.6, 'neck/neck-scale-horiz-incr': 0.3,
+    'torso/measure-shoulder-dist-decr': 0.35, 'torso/torso-muscle-pectoral-decr': 0.8,
+    'hip/hip-scale-horiz-decr': 0.5, 'torso/measure-hips-circ-decr': 0.6, 'buttocks/buttocks-volume-decr': 1.0,
+    'pelvis/bulge-decr': 1.0, 'stomach/stomach-pregnant-decr': 0.3,
+    # no nipple or pec points showing through the suit
+    'breast/nipple-point-decr': 1.0, 'breast/nipple-size-decr': 1.0, 'breast/breast-point-decr': 1.0,
 }
 tdir = LocationService.get_mpfb_data('targets')
 for name, w in targets.items():
@@ -121,51 +124,93 @@ vpart = []
 for v in bm.verts:
     ps = {order[f.material_index] for f in v.link_faces}
     vpart.append('suit' if 'suit' in ps else (next(iter(ps)) if ps else 'suit'))
+bm_feet = bm.copy()  # boots are made from the bare leg, so the trouser hem can cover their tops
 suit = [v for v in bm.verts if vpart[v.index] == 'suit']
-for _ in range(14):
-    bmesh.ops.smooth_vert(bm, verts=suit, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-# Chest and groin: smooth much harder so no anatomy shows through the suit.
-hip_z = (rig.matrix_world @ rig.data.bones['pelvis'].head_local).z
-chest_z = (rig.matrix_world @ rig.data.bones['spine_03'].head_local).z
-torso = [v for v in suit if (abs(v.co.z - hip_z) < 0.14 and abs(v.co.x) < 0.16) or (abs(v.co.z - chest_z) < 0.15 and abs(v.co.x) < 0.2)]
-for _ in range(90):
-    bmesh.ops.smooth_vert(bm, verts=torso, factor=0.6, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-# Fill the waist: per height band, widen the trunk to at least a straight line between hip and chest width,
-# so the suit hangs from the chest instead of following the waist (no hourglass).
 dl = bm.verts.layers.deform.active
 def dom(v):
     w = {g: x for g, x in v[dl].items() if g in names}
     return names[max(w, key=w.get)] if w else ''
-trunk = [v for v in suit if dom(v) in ('pelvis', 'spine_01', 'spine_02', 'spine_03') and hip_z - 0.02 < v.co.z < chest_z + 0.06]
+J = lambda n: rig.matrix_world @ rig.data.bones[n].head_local
+hip_z, chest_z = J('pelvis').z, J('spine_03').z
+crotch_z = min(v.co.z for v in bm.verts if abs(v.co.x) < 0.012 and v.co.z > ground + 0.5)
+# Hide anatomy first: chest, bottom and groin smoothed flat (not down at the crotch itself, where smoothing
+# would round it into an arch between the thighs).
+torso = [v for v in suit if (crotch_z + 0.07 < v.co.z < hip_z + 0.14 and abs(v.co.x) < 0.16) or (abs(v.co.z - chest_z) < 0.15 and abs(v.co.x) < 0.2)]
+for _ in range(60):
+    bmesh.ops.smooth_vert(bm, verts=torso, factor=0.6, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+# Chest front: iron it flat. Each front vertex moves toward a smooth plane through the chest so no point or
+# ridge survives (the body faces -y).
+front = [v for v in suit if abs(v.co.z - chest_z) < 0.13 and abs(v.co.x) < 0.17 and v.co.y < J('spine_03').y - 0.03]
+for _ in range(3):
+    for _ in range(40):
+        bmesh.ops.smooth_vert(bm, verts=front, factor=0.8, use_axis_x=False, use_axis_y=True, use_axis_z=False)
+
+# The suit is cut as a loose garment around the body: each part is pushed out to a simple tube or box, never
+# pulled in, so the body's curves vanish inside it.
+import math
+def tube(verts, top, bottom, r_top, r_bottom, side=0, hem=0.0):
+    axis = (bottom - top)
+    L = axis.length
+    axis.normalize()
+    ref = Vector((0, 1, 0)) if abs(axis.y) < 0.9 else Vector((1, 0, 0))
+    e1 = axis.cross(ref).normalized(); e2 = axis.cross(e1)
+    for v in verts:
+        d = v.co - top
+        t = max(0.0, min(1.0, d.dot(axis) / L))
+        radial = d - axis * d.dot(axis)
+        r = radial.length
+        if r < 1e-6:
+            continue
+        R = r_top + (r_bottom - r_top) * t
+        if hem and t > 0.86:  # the hem bunches a little where it sits on the boot
+            ang = math.atan2(radial.dot(e2), radial.dot(e1))
+            R *= 1 + hem * math.sin(ang * 5 + t * 30) * (t - 0.86) / 0.14
+        if R > r:
+            v.co += radial * (R / r - 1)
+        if side and v.co.x * side < 0.006:  # trouser legs meet at the middle, they don't cross
+            v.co.x = side * 0.006
+groups = {}
+for v in suit:
+    groups.setdefault(dom(v), []).append(v)
+pick = lambda *names_: [v for n in names_ for v in groups.get(n, [])]
+for s_, side in (('l', 1), ('r', -1)):
+    # trousers: straight from the hip to a hem over the boot top
+    leg = [v for v in pick('thigh_' + s_, 'calf_' + s_) if v.co.z < crotch_z + 0.03]
+    tube(leg, J('thigh_' + s_), J('foot_' + s_), 0.094, 0.074, side=side, hem=0.05)
+    # sleeves: loose from the shoulder to the cuff
+    tube(pick('upperarm_' + s_, 'lowerarm_' + s_), J('upperarm_' + s_), J('hand_' + s_), 0.066, 0.05)
+# Torso: a box hanging from the chest; per height band it is at least a straight line from chest to hip width.
+trunk = [v for v in suit if dom(v) in ('pelvis', 'spine_01', 'spine_02', 'spine_03') and hip_z - 0.04 < v.co.z < chest_z + 0.06]
+outline = [v for v in suit if dom(v).startswith(('pelvis', 'spine', 'thigh'))]
 def band(z, w=0.02):
-    vs = [v for v in trunk if abs(v.co.z - z) < w]
+    vs = [v for v in outline if abs(v.co.z - z) < w]
     if not vs:
         return None
     cy = sum(v.co.y for v in vs) / len(vs)
     return max(abs(v.co.x) for v in vs), max(abs(v.co.y - cy) for v in vs), cy
-hb, cb = band(hip_z + 0.02), band(chest_z)
-bands = {v.index: band(v.co.z) for v in trunk}  # measured before anything moves
-for v in trunk:
+hb, cb = band(hip_z + 0.02, 0.04), band(chest_z, 0.04)
+bands = {v.index: band(v.co.z) for v in trunk}
+for v in (trunk if hb and cb else []):
     f = min(1, max(0, (v.co.z - (hip_z + 0.02)) / (chest_z - hip_z - 0.02)))
     b_ = bands[v.index]
     if not b_:
         continue
-    want_x = hb[0] + (cb[0] - hb[0]) * f
-    want_y = hb[1] + (cb[1] - hb[1]) * f
-    sx, sy = max(1, want_x / b_[0]), max(1, want_y / b_[1])
-    v.co.x *= sx
-    v.co.y = b_[2] + (v.co.y - b_[2]) * sy
-for _ in range(10):
-    bmesh.ops.smooth_vert(bm, verts=trunk, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    want_x = max(hb[0], cb[0] * 0.9) + (cb[0] - max(hb[0], cb[0] * 0.9)) * f
+    want_y = max(hb[1], cb[1] * 0.95) + (cb[1] - max(hb[1], cb[1] * 0.95)) * f
+    v.co.x *= max(1, want_x / b_[0])
+    v.co.y = b_[2] + (v.co.y - b_[2]) * max(1, want_y / b_[1])
+# blend where the parts meet (shoulders, hips, crotch) and add the cloth's own thickness
+for _ in range(8):
+    bmesh.ops.smooth_vert(bm, verts=suit, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
 bm.normal_update()
 for v in bm.verts:
-    grow = {'glove': 0.0025, 'suit': 0.013}.get(vpart[v.index], 0)
+    grow = {'glove': 0.002, 'suit': 0.008}.get(vpart[v.index], 0)
     if grow:
         v.co += v.normal * grow
 # Boots: a solid shell per foot, made by voxel-remeshing the foot (merges the toes), bound to the foot bone.
 boot_src = {}
 for side, bone in ((1, 'foot_l'), (-1, 'foot_r')):
-    b2 = bm.copy()
+    b2 = bm_feet.copy()
     # the foot plus the bottom of the leg, so the boot shell rises above where the suit leg ends
     kill = [f for f in b2.faces if (f.material_index != mats['boot'] and f.calc_center_median().z > z_ankle + 0.06)
             or f.material_index == mats['glove'] or (f.calc_center_median().x * side) <= 0]
@@ -180,11 +225,22 @@ cuff_src = {}
 bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == mats['boot']], context='FACES')
 bm.to_mesh(mesh)
 bm.free()
+bm_feet.free()
 mesh.update()
+# The suit becomes its own mesh, a separate layer over the body (same skeleton and weights); the body keeps
+# only what shows outside it (head, hands).
+suit_ob = body.copy()
+suit_ob.data = mesh.copy()
+bpy.context.collection.objects.link(suit_ob)
+for ob, keep_suit in ((suit_ob, True), (body, False)):
+    b3 = bmesh.new(); b3.from_mesh(ob.data)
+    bmesh.ops.delete(b3, geom=[f for f in b3.faces if (f.material_index == mats['suit']) != keep_suit], context='FACES')
+    b3.to_mesh(ob.data); b3.free()
+suit_ob.name = 'Suit'
 for bone, ob in boot_src.items():
     bpy.context.view_layer.objects.active = ob
     for m in [('SOLIDIFY', dict(thickness=0.012, offset=1.0)), ('REMESH', dict(mode='VOXEL', voxel_size=0.007)),
-              ('SMOOTH', dict(factor=1.0, iterations=10)), ('DECIMATE', dict(ratio=0.12))]:
+              ('SMOOTH', dict(factor=1.0, iterations=24)), ('DECIMATE', dict(ratio=0.12))]:
         mod = ob.modifiers.new(m[0], m[0])
         for k, v in m[1].items():
             setattr(mod, k, v)
@@ -218,7 +274,7 @@ body.name = 'Driver'
 rig.name = 'DriverRig'
 bpy.ops.object.select_all(action='DESELECT')
 body.select_set(True); rig.select_set(True)
-for ob in list(boot_src.values()) + list(cuff_src.values()):
+for ob in list(boot_src.values()) + list(cuff_src.values()) + [suit_ob]:
     ob.select_set(True)
 bpy.ops.export_scene.gltf(filepath=out, use_selection=True, export_format='GLB', export_skins=True,
                           export_animations=False, export_morph=False, export_apply=False,
@@ -226,3 +282,16 @@ bpy.ops.export_scene.gltf(filepath=out, use_selection=True, export_format='GLB',
 print('boot tris', [len(o.data.polygons) for o in boot_src.values()])
 print('tris', sum(len(p.vertices) - 2 for p in mesh.polygons), 'verts', len(mesh.vertices),
       'height', max(v.co.z for v in mesh.vertices) - min(v.co.z for v in mesh.vertices))
+
+# Proportion report (metres): the app adds a helmet, so a 'head' here is the bare head, chin to crown.
+allv = [v.co.copy() for v in mesh.vertices] + [v.co.copy() for v in suit_ob.data.vertices]
+top = max(c.z for c in allv)
+bz = lambda n: (rig.matrix_world @ rig.data.bones[n].head_local) + Vector((0, 0, ground))  # undo the floor shift
+H = top - ground
+head = top - bz('neck_01').z - 0.02  # crown to chin, roughly
+width = lambda z, w=0.025: 2 * max(abs(c.x) for c in allv if abs(c.z - z) < w)
+headw = width(top - 0.1)
+shoulders = width(bz('upperarm_l').z - 0.03)
+hips = width(bz('pelvis').z - 0.06)
+print('PROP height %.3f  heads %.2f  crotch/height %.3f  shoulders %.2f heads wide  hips %.2f heads wide' % (
+    H, H / head, (crotch_z - ground) / H, shoulders / headw, hips / headw))
