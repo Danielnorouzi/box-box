@@ -41,10 +41,11 @@ export function DriverFigure(props: Props) {
   );
 }
 
-function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = true, seg = 32, bottleMouth, footShadow = false }: Props) {
+function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = true, seg = 32, bottleMouth, footShadow = true }: Props) {
   const hi = seg >= 32;
   const gltf = useGLTF(hi ? fullUrl : liteUrl, false, true);
   const root = useRef<THREE.Group>(null);
+  const shadows = useRef<(THREE.Mesh | null)[]>([]);
 
   // One clone per figure so each driver poses on its own skeleton.
   const { scene, bones, anchor, neck, handR, wristL, wristR } = useMemo(() => {
@@ -143,7 +144,15 @@ function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = tru
       root.current.rotation.y = Math.sin(t * 0.6) * 0.05;
       root.current.position.y = Math.sin(t * 1.6) * 0.003;
     }
-    applyPose(bones, rest, pose, idle ? t : 0);
+    applyPose(bones, rest, pose, idle ? t : 0, scene);
+    // contact shadows follow the boots
+    for (const [i, k] of (['foot_l', 'foot_r'] as const).entries()) {
+      const m = shadows.current[i];
+      if (!m || !root.current) continue;
+      root.current.worldToLocal(bones[k].getWorldPosition(m.position));
+      m.position.y = 0.016;
+      m.position.z += 0.05;
+    }
   });
 
   return (
@@ -154,7 +163,7 @@ function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = tru
       {createPortal(<Cuff color={secondary} seg={seg} />, wristL)}
       {createPortal(<Cuff color={secondary} seg={seg} />, wristR)}
       {bottleMouth && createPortal(<Bottle mouth={bottleMouth} />, handR)}
-      {footShadow && <FootShadow />}
+      {footShadow && <FootShadow refs={shadows} />}
     </group>
   );
 }
@@ -162,7 +171,7 @@ function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = tru
 function HelmetShell({ tex, seg }: { tex: THREE.Texture; seg: number }) {
   const visor = useMemo(() => visorMask(), []);
   return (
-    <group>
+    <group scale={0.9} position={[0, -0.03, 0.004]}>
       <mesh castShadow>
         <sphereGeometry args={[0.152, seg, Math.round(seg * 0.75)]} />
         <meshPhysicalMaterial map={tex} roughness={0.22} clearcoat={1} clearcoatRoughness={0.04} />
@@ -174,6 +183,17 @@ function HelmetShell({ tex, seg }: { tex: THREE.Texture; seg: number }) {
           clearcoat={1} clearcoatRoughness={0.02} envMapIntensity={2.6} iridescence={0.55} iridescenceIOR={1.6}
           iridescenceThicknessRange={[180, 520]} />
       </mesh>
+      {/* reflection streaks: a bright slanted highlight across the visor, like a studio softbox */}
+      <group rotation={[0, 0, -0.42]} scale={[1, 1, 1.02]}>
+        <mesh>
+          <sphereGeometry args={[0.1575, 12, 4, Math.PI / 2 - 0.62, 0.16, 1.28, 0.3]} />
+          <meshBasicMaterial color="#ffffff" transparent opacity={0.55} blending={THREE.AdditiveBlending} depthWrite={false} />
+        </mesh>
+        <mesh>
+          <sphereGeometry args={[0.1575, 8, 4, Math.PI / 2 - 0.41, 0.05, 1.3, 0.26]} />
+          <meshBasicMaterial color="#ffffff" transparent opacity={0.35} blending={THREE.AdditiveBlending} depthWrite={false} />
+        </mesh>
+      </group>
       <mesh position={[0, 0.15, -0.01]} rotation={[0.12, 0, 0]}>
         <boxGeometry args={[0.028, 0.011, 0.12]} />
         <meshStandardMaterial color={DARK} roughness={0.55} />
@@ -238,7 +258,7 @@ function Bottle({ mouth }: { mouth: React.RefObject<THREE.Object3D | null> }) {
   );
 }
 
-function FootShadow() {
+function FootShadow({ refs }: { refs: React.RefObject<(THREE.Mesh | null)[]> }) {
   const tex = useMemo(() => {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
@@ -248,11 +268,21 @@ function FootShadow() {
     g.fillStyle = r; g.fillRect(0, 0, 128, 128);
     return new THREE.CanvasTexture(c);
   }, []);
+  // drawn after the floor and pulled toward the camera so it never sinks into the podium top
+  const mat = <meshBasicMaterial map={tex} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-4} />;
   return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0.03]} scale={[0.62, 0.42, 1]} renderOrder={1}>
-      <planeGeometry args={[1, 1]} />
-      <meshBasicMaterial map={tex} transparent depthWrite={false} />
-    </mesh>
+    <>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.014, 0.03]} scale={[0.7, 0.45, 1]} renderOrder={2}>
+        <planeGeometry args={[1, 1]} />
+        {mat}
+      </mesh>
+      {[0, 1].map(i => (
+        <mesh key={i} ref={m => { refs.current[i] = m; }} rotation={[-Math.PI / 2, 0, 0]} scale={[0.17, 0.3, 1]} renderOrder={3}>
+          <planeGeometry args={[1, 1]} />
+          {mat}
+        </mesh>
+      ))}
+    </>
   );
 }
 
@@ -261,8 +291,25 @@ function FootShadow() {
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
 const va = new THREE.Vector3(), vb = new THREE.Vector3(), vd = new THREE.Vector3();
 
-/** Rotate `bone` so the direction from it to `child` points along `dir` (world space). */
+/** The figure's own orientation: pose directions are given facing +z with the model's left at +x. */
+const frame = new THREE.Quaternion();
+/** Rotate `bone` so the direction from it to `child` points along `dir`, in the figure's own frame. */
 function aim(bone: THREE.Bone, child: THREE.Bone, dir: THREE.Vector3) {
+  aimW(bone, child, dir.applyQuaternion(frame));
+}
+
+/** Rotate a bone by `angle` about an axis given in the figure's own frame. */
+function turn(bone: THREE.Bone, axis: THREE.Vector3, angle: number) {
+  bone.updateMatrixWorld(true);
+  qa.setFromAxisAngle(axis.applyQuaternion(frame).normalize(), angle);
+  bone.getWorldQuaternion(qb).premultiply(qa);
+  (bone.parent as THREE.Object3D).getWorldQuaternion(qc).invert();
+  bone.quaternion.copy(qc.multiply(qb));
+  bone.updateMatrixWorld(true);
+}
+
+/** Rotate `bone` so the direction from it to `child` points along `dir` (world space). */
+function aimW(bone: THREE.Bone, child: THREE.Bone, dir: THREE.Vector3) {
   bone.updateMatrixWorld(true);
   const from = vb.copy(child.getWorldPosition(va)).sub(bone.getWorldPosition(vd)).normalize();
   qa.setFromUnitVectors(from, vd.copy(dir).normalize());
@@ -298,7 +345,7 @@ function hand(b: Record<string, THREE.Bone>, s: 'l' | 'r', curl: number) {
       const f1 = b[`${f}_01_${s}`], f2 = b[`${f}_02_${s}`];
       if (!f1 || !f2) continue;
       f2.getWorldPosition(vf).sub(f1.getWorldPosition(va)).normalize();
-      aim(f1, f2, vf.lerp(vm, 0.75));
+      aimW(f1, f2, vf.lerp(vm, 0.75));
     }
   }
   for (const f of FINGERS) {
@@ -310,8 +357,49 @@ function hand(b: Record<string, THREE.Bone>, s: 'l' | 'r', curl: number) {
   b[`thumb_03_${s}`]?.rotateX(curl * 0.6);
 }
 
-function applyPose(b: Record<string, THREE.Bone>, rest: Record<string, THREE.Quaternion>, pose: Props['pose'], t: number) {
+const footRest = { l: new THREE.Vector3(), r: new THREE.Vector3() };
+const vg = new THREE.Vector3();
+/** Lowest of the foot and toe joints, in world y: used to keep the boots on the floor after posing. */
+function footFloor(b: Record<string, THREE.Bone>) {
+  let y = Infinity;
+  for (const k of ['foot_l', 'foot_r', 'ball_l', 'ball_r']) y = Math.min(y, b[k].getWorldPosition(vg).y);
+  return y;
+}
+
+/** Which leg carries the weight in each pose (1 = the model's left). */
+const WEIGHT: Record<string, number> = { fists: -1, celebrate: -1, clap: 1, wave: -1, spray: 1, stand: 1 };
+
+function applyPose(b: Record<string, THREE.Bone>, rest: Record<string, THREE.Quaternion>, pose: Props['pose'], t: number, scene: THREE.Object3D) {
+  scene.position.y = 0;
   for (const k in rest) b[k].quaternion.copy(rest[k]);
+  scene.updateMatrixWorld(true);
+  (scene.parent ?? scene).getWorldQuaternion(frame);
+  const floor0 = footFloor(b);
+  for (const s of ['l', 'r'] as const) b[`ball_${s}`].getWorldPosition(footRest[s]).sub(b[`foot_${s}`].getWorldPosition(vg));
+
+  // Relaxed contrapposto: weight on one leg, that hip a little higher, shoulders turned against the hips,
+  // the free leg out wider with a softer knee, and a slow sway so nobody stands like a mannequin.
+  const w = WEIGHT[pose ?? 'stand'] ?? 1;
+  const sway = Math.sin(t * 0.9) * 0.012;
+  turn(b.pelvis, dir(0, 0, 1), w * (0.055 + sway));
+  turn(b.pelvis, dir(0, 1, 0), w * 0.07);
+  turn(b.spine_01, dir(0, 0, 1), -w * 0.035);
+  turn(b.spine_02, dir(0, 0, 1), -w * 0.02);
+  turn(b.spine_03, dir(0, 1, 0), -w * (0.1 + sway));
+  turn(b.neck_01, dir(0, 1, 0), w * 0.05);
+  for (const s of ['l', 'r'] as const) {
+    const side = s === 'l' ? 1 : -1;
+    const thigh = b[`thigh_${s}`], calf = b[`calf_${s}`], foot = b[`foot_${s}`], ball = b[`ball_${s}`];
+    if (side === w) { // standing leg: under the body, knee just off locked
+      aim(thigh, calf, dir(side * 0.03, -1, 0.07));
+      aim(calf, foot, dir(side * 0.03, -1, -0.03));
+    } else { // free leg: out to the side, knee bent and forward
+      aim(thigh, calf, dir(side * 0.2, -1, 0.17));
+      aim(calf, foot, dir(side * 0.13, -1, -0.1));
+    }
+    // feet stay flat on the floor; the free foot turns out a little
+    aimW(foot, ball, vg.copy(footRest[s]).applyAxisAngle(va.set(0, 1, 0).applyQuaternion(frame), side === w ? side * 0.08 : side * 0.3));
+  }
   for (const s of ['l', 'r'] as const) {
     const side = s === 'l' ? 1 : -1; // the model's left is +x (it faces +z)
     const up = b[`upperarm_${s}`], low = b[`lowerarm_${s}`], hd = b[`hand_${s}`];
@@ -323,17 +411,23 @@ function applyPose(b: Record<string, THREE.Bone>, rest: Record<string, THREE.Qua
       twist(low, hd, side * -0.6);
       curl = pose === 'fists' ? 1 : 0.7;
     } else if (pose === 'clap') {
-      const open = Math.abs(Math.sin(t * 4.5)) * 0.22; // hands meet and part
-      aim(up, low, dir(side * 0.28, -0.75, 0.6));
-      aim(low, hd, dir(-side * (0.62 - open), 0.1, 0.78));
-      twist(low, hd, side * 1.4);
-      curl = 0.12;
+      // a clear clap: palms face each other in front of the chest and never cross; the beat opens them wide
+      const open = 0.06 + Math.abs(Math.sin(t * 4.5)) * 0.24;
+      aim(up, low, dir(side * 0.18, -0.8, 0.5));
+      aim(low, hd, dir(-side * (0.42 - open), 0.35, 0.85));
+      twist(low, hd, side * 2.7);
+      curl = 0.06;
     } else if (pose === 'wave' && s === 'r') {
       const w = Math.sin(t * 4.2) * 0.32;
       aim(up, low, dir(side * 0.85, 0.55, 0.15));
       aim(low, hd, dir(side * 0.1 + w, 1, 0.1));
       twist(low, hd, side * -1.3);
       curl = 0.22;
+    } else if (pose === 'wave') { // the other hand hangs loose
+      aim(up, low, dir(side * 0.13, -1, -0.02));
+      aim(low, hd, dir(side * 0.05, -1, 0.2));
+      twist(low, hd, side * 1.1);
+      curl = 0.14;
     } else if (pose === 'spray') {
       aim(up, low, dir(side * 0.3, 0.45, 0.85));
       aim(low, hd, dir(side * 0.05, 0.75, 0.6));
@@ -342,9 +436,14 @@ function applyPose(b: Record<string, THREE.Bone>, rest: Record<string, THREE.Qua
       aim(up, low, dir(side * 0.16, -1, 0.03));
       aim(low, hd, dir(side * 0.06, -1, 0.3));
       twist(low, hd, side * 0.9); // palms in toward the legs
+      curl = 0.2;
     }
     hand(b, s, curl);
   }
+  // put the lower boot back on the floor
+  scene.updateMatrixWorld(true);
+  const sy = (scene.parent ?? scene).getWorldScale(vg).y || 1;
+  scene.position.y = (floor0 - footFloor(b)) / sy;
 }
 
 // ---- suit ------------------------------------------------------------------------------------------------
@@ -433,9 +532,15 @@ function foldMap() {
     }
   }
   g.filter = 'none';
-  // weave
-  g.globalAlpha = 0.06;
-  for (let i = 0; i < 9000; i++) { g.fillStyle = rnd() > 0.5 ? '#fff' : '#000'; g.fillRect(rnd() * S, rnd() * S, 2, 2); }
+  // fabric: a fine diagonal twill like Nomex, plus a little slub so it isn't printed-looking
+  g.globalAlpha = 0.09;
+  g.lineWidth = 1;
+  for (let i = -S; i < S; i += 3) {
+    g.strokeStyle = (i / 3) % 2 ? '#fff' : '#000';
+    g.beginPath(); g.moveTo(i, 0); g.lineTo(i + S, S); g.stroke();
+  }
+  g.globalAlpha = 0.07;
+  for (let i = 0; i < 9000; i++) { g.fillStyle = rnd() > 0.5 ? '#fff' : '#000'; g.fillRect(rnd() * S, rnd() * S, 2 + rnd() * 3, 1); }
   g.globalAlpha = 1;
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.NoColorSpace;

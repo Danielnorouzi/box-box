@@ -198,8 +198,14 @@ for bone, ob in boot_src.items():
     ob.data.materials.clear(); ob.data.materials.append(bpy.data.materials['boot'])
     for p in ob.data.polygons:
         p.use_smooth = True
+    # the shaft follows the shin and the foot follows the foot, so the collar stays round the leg when the ankle bends
     vg = ob.vertex_groups.new(name=bone)
-    vg.add(list(range(len(ob.data.vertices))), 1.0, 'REPLACE')
+    vc = ob.vertex_groups.new(name=bone.replace('foot', 'calf'))
+    for v in ob.data.vertices:
+        t = min(1.0, max(0.0, (v.co.z - (z_ankle - 0.05)) / 0.09))
+        vg.add([v.index], 1.0 - t, 'REPLACE')
+        if t > 0:
+            vc.add([v.index], t, 'REPLACE')
     ob.parent = rig
     ob.matrix_parent_inverse = rig.matrix_world.inverted()
     arm = ob.modifiers.new('Armature', 'ARMATURE'); arm.object = rig

@@ -148,13 +148,17 @@ export function Podium({ drivers, reduce }: { drivers: [PodiumDriver, PodiumDriv
               <boxGeometry args={[1.06, 0.01, 0.91]} />
               <meshStandardMaterial color={b.pos === 1 ? '#d9b45a' : b.pos === 2 ? '#c9ced6' : '#c07a45'} metalness={1} roughness={0.25} />
             </mesh>
-            <group position={[0, b.h, 0]} rotation={[0, b.pos === 2 ? 0.25 : b.pos === 3 ? -0.25 : 0, 0]}>
+            <group position={[0, b.h + 0.01, 0]} rotation={[0, b.pos === 2 ? 0.25 : b.pos === 3 ? -0.25 : 0, 0]}>
               <DriverFigure {...d} pose={b.pos === 1 ? 'fists' : b.pos === 2 ? 'clap' : 'wave'} idle={!reduce} seg={q.seg}
                 footShadow bottleMouth={b.pos === 1 ? mouth : undefined} />
             </group>
           </group>
         );
       })}
+      {/* rim light from behind and above: separates the suits from the dark backdrop */}
+      {/* steep, so it catches shoulders and helmets without glaring off the metal podium tops toward the camera */}
+      <directionalLight position={[-1, 6, -2.6]} intensity={1.8} color="#cfe0ff" />
+      <directionalLight position={[1.4, 5, -2.4]} intensity={0.9} color="#ffe6c8" />
       <Champagne mouth={mouth} count={reduce ? 0 : Math.round(q.particles * 0.6)} reduce={reduce} />
       <Confetti count={reduce ? 0 : Math.round(q.particles * 0.5)} reduce={reduce} />
     </group>

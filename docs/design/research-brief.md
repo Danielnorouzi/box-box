@@ -141,6 +141,12 @@ What made the first MakeHuman pass read as a mannequin, and what changed:
 - **Champagne.** Small translucent droplets stretched along their speed plus a short-lived foam puff at the
   bottle, instead of a solid stream.
 
+Third pass: one body for all three podium drivers (poses are now aimed in each figure's own frame, so the
+figures turned toward the camera no longer get distorted arms); a relaxed contrapposto stance (weight on one leg,
+soft knees, feet wider, hips and shoulders turned against each other); P2 claps with palms facing and apart;
+helmets 10% smaller with a bright slanted reflection streak on the visor; a fine twill bump on the suit fabric;
+a steep rim light from behind; contact shadows on by default, one under each boot, kept on the floor after posing.
+
 Still weak: faces are always hidden (fine for racers), the build is still an athletic mannequin underneath, and the
 champagne spray is hard to judge in a headless browser running at a few frames a second.
 
