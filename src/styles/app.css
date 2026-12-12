@@ -759,6 +759,11 @@ code { font-family: var(--mono); font-size: 14px; }
 .r-stage { position: relative; grid-column: 1; grid-row: 1; overflow: hidden; background: radial-gradient(90% 80% at 50% 55%, #121820, #07080a 75%); }
 .r-stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgb(7 8 10 / .85), transparent 22%, transparent 62%, rgb(7 8 10 / .9)); }
 .race2 .map { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Whole-circuit view: fit the track into the clear band between the clock and the HUD, so no car (yours
+   included) is ever drawn underneath an overlay. */
+.race2 .map:not(.follow) { inset: auto 0; top: var(--map-top, 140px); height: calc(100% - var(--map-top, 140px) - var(--map-bottom, 360px)); }
+@media (min-width: 980px) { .race2 .map:not(.follow) { --map-top: 130px; --map-bottom: 210px; } }
+@media (max-height: 700px) { .race2 .map:not(.follow) { --map-top: 120px; --map-bottom: 300px; } }
 .circuit-run { fill: none; stroke: #10141a; stroke-linejoin: round; stroke-linecap: round; }
 .map.follow .circuit-edge { stroke: #3a414c; }
 .car-tag { font: 700 13px/1 var(--display); fill: rgb(244 245 247 / .8); paint-order: stroke; stroke: #07080a; stroke-width: 4px; letter-spacing: .04em; }
