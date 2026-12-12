@@ -104,19 +104,24 @@ function rearWing(lv: number, M: Mats, tier: number) {
 
 function floor(lv: number, M: Mats, tier: number) {
   const g = new THREE.Group();
+  // raw carbon has no lacquer, so the floor stays matte instead of mirroring the studio
+  const raw = (c: string) => new THREE.MeshStandardMaterial({ color: c, map: carbon(), roughness: 0.78, metalness: 0.1 });
+  const skin = tier === 0 ? M.alu : tier === 1 ? new THREE.MeshStandardMaterial({ color: '#3a3e45', roughness: 0.7 }) : raw('#8e9096');
+  const fin = tier === 0 ? M.alu : tier === 1 ? new THREE.MeshStandardMaterial({ color: '#5a5f68', roughness: 0.6 }) : raw('#c4c6cc');
   // seen from below and behind: the plate, the edge wing, the tunnel fences and the diffuser
   const base = plate([[1.2, 0.3], [-0.9, 0.56], [-1.3, 0.56], [-1.3, -0.56], [-0.9, -0.56], [1.2, -0.3]], 0.016);
   base.rotateX(Math.PI / 2);
-  g.add(mesh(base, M.body));
-  const fences = 1 + Math.min(3, Math.floor(lv / 3));
+  g.add(mesh(base, skin));
+  const fences = 2 + Math.min(3, Math.floor(lv / 3));
   const parts: THREE.BufferGeometry[] = [];
+  const fenceGeo: THREE.BufferGeometry[] = [];
   for (const s of [1, -1]) {
     for (let i = 0; i < fences; i++) {
       const z = s * (0.12 + i * 0.07);
-      const f = plate([[1.1, 0], [0.2, 0], [-0.1, -0.06], [0.6, -0.1 + i * 0.012], [1.1, -0.08]], 0.008);
+      const f = plate([[1.15, 0], [0.1, 0], [-0.2, -0.04], [0.3, -0.13 + i * 0.015], [0.95, -0.15 + i * 0.015], [1.15, -0.09]], 0.008);
       f.applyMatrix4(new THREE.Matrix4().makeRotationY(s * (0.06 + i * 0.04)));
       f.translate(0, -0.008, z);
-      parts.push(f);
+      fenceGeo.push(f);
     }
     // edge wing
     const e = wing(0.1, 0.9, 0.06, 0.08);
@@ -133,13 +138,14 @@ function floor(lv: number, M: Mats, tier: number) {
   const strakes = 2 + Math.min(6, lv);
   for (let i = 0; i < strakes; i++) {
     const z = -0.46 + (0.92 * i) / (strakes - 1);
-    const st = plate([[-0.8, 0], [-1.3, 0.04], [-1.3, 0.17], [-0.82, 0.01]], 0.008);
+    const st = plate([[-0.8, -0.04], [-1.3, 0.0], [-1.3, 0.17], [-0.82, 0.01]], 0.008);
     st.translate(0, 0, z);
     parts.push(st);
   }
-  g.add(mesh(merge(parts), M.body));
+  g.add(mesh(merge(parts), skin));
+  g.add(mesh(merge(fenceGeo), fin));
   // team colour on the floor edge from race spec on, plank under the middle
-  g.add(mesh(new THREE.BoxGeometry(1.9, 0.012, 0.26), tier === 0 ? M.alu : new THREE.MeshStandardMaterial({ color: '#b48a52', roughness: 0.8 }), [0.05, -0.016, 0]));
+  g.add(mesh(new THREE.BoxGeometry(1.9, 0.012, 0.16), tier === 0 ? M.alu : new THREE.MeshStandardMaterial({ color: '#6b5236', roughness: 0.85 }), [0.05, -0.016, 0]));
   if (tier >= 1) for (const s of [1, -1]) g.add(mesh(new THREE.BoxGeometry(0.8, 0.02, 0.02), M.paint, [-0.4, 0.04, s * 0.56]));
   g.rotation.x = Math.PI; // flip so the underside faces the camera
   return g;
@@ -211,6 +217,9 @@ function suspension(lv: number, M: Mats, tier: number) {
     arm([0.06, 0.18, 0.02], [0.06, 0.18, 0.6]), // track rod
   ]);
   g.add(mesh(arms, tier === 0 ? M.alu : M.body));
+  // context: a cut-off piece of the chassis side the arms mount to, and a ghosted wheel rim at the hub
+  g.add(mesh(new THREE.BoxGeometry(0.7, 0.46, 0.05), new THREE.MeshStandardMaterial({ color: '#30343b', roughness: 0.6, transparent: true, opacity: 0.55 }), [0, 0.2, -0.04]));
+  g.add(mesh(new THREE.TorusGeometry(0.23, 0.012, 8, 48), new THREE.MeshStandardMaterial({ color: '#6c727b', metalness: 0.8, roughness: 0.4, transparent: true, opacity: 0.5 }), [0, 0.19, 0.78]));
   // pushrod in team colour
   g.add(mesh(tier === 0 ? rod([-0.02, 0.08, 0.58], [-0.1, 0.42, 0.05], 0.014) : blade([-0.02, 0.08, 0.58], [-0.1, 0.42, 0.05], 0.04, 0.02), M.paint));
   // upright and hub
@@ -323,8 +332,11 @@ const BUILD: Record<PartId, (lv: number, M: Mats, tier: number) => THREE.Group> 
 /** Camera direction per part: wings from the front three-quarter, the floor from below, the rest from above. */
 const VIEW: Record<PartId, THREE.Vector3Tuple> = {
   frontWing: [1, 0.55, 0.9], rearWing: [-1, 0.45, 0.85], floor: [-0.9, 0.6, 0.9], ice: [0.8, 0.85, 1],
-  ers: [0.6, 0.9, 1], suspension: [0.25, 0.75, 1], brakes: [0.3, 0.3, 1], gearbox: [0.5, 0.7, 1], cooling: [1, 0.5, 0.55],
+  ers: [0.6, 0.9, 1], suspension: [1, 0.3, 0.5], brakes: [0.3, 0.3, 1], gearbox: [0.5, 0.7, 1], cooling: [1, 0.5, 0.55],
 };
+
+/** Long, flat parts fill less of their bounding sphere, so they get pulled in closer. */
+const ZOOM: Partial<Record<PartId, number>> = { floor: 0.66, frontWing: 0.72 };
 
 export function buildPart(part: PartId, level: number, color: string): THREE.Group {
   const tier = tierOf(level);
@@ -371,7 +383,7 @@ export async function renderPart(part: PartId, level: number, color: string, w =
   const cam = new THREE.PerspectiveCamera(30, w / h, 0.01, 50);
   const dir = new THREE.Vector3(...VIEW[part]).normalize();
   const fit = sphere.radius / Math.sin(THREE.MathUtils.degToRad(Math.min(30, 30 * (w / h)) / 2));
-  cam.position.copy(dir.multiplyScalar(fit * 0.8));
+  cam.position.copy(dir.multiplyScalar(fit * (ZOOM[part] ?? 0.8)));
   cam.lookAt(0, 0, 0);
   renderer.setClearColor(0x000000, 0);
   renderer.render(scene, cam);
