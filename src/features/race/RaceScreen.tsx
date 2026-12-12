@@ -19,6 +19,7 @@ import { teamById } from '../../data/teams';
 import { DEFAULT_HELMET } from '../../lib/helmets';
 import type { ActiveRace, TyreId } from '../../types';
 import { TrackMap } from './TrackMap';
+import { RaceIntro, type Crowd } from './RaceIntro';
 import { TimingTower } from './TimingTower';
 import { IconBack, IconFlag, IconMap, IconPlay, IconSpeaker, IconStop, IconTower } from '../icons';
 import { RaceAudio, type AudioMode } from '../../lib/raceAudio';
@@ -43,6 +44,30 @@ export function RaceScreen({ race }: { race: ActiveRace }) {
   const you = rows.find(r => r.car.isYou)!;
   const om = overtakeCharges(cfg, c);
   const sound = settings.sound;
+
+  // ── Race day arrival: played once per race, before the lights. A reload on the grid doesn't replay it.
+  const weekend = useRace(s => s.weekends.find(x => x.id === cfg.weekendId));
+  const introKey = `boxbox-intro-${race.id}`;
+  const [intro, setIntro] = useState(() => {
+    if (race.events.length > 0 || !weekend) return false;
+    try { return sessionStorage.getItem(introKey) !== '1'; } catch { return true; }
+  });
+  const crowdRef = useRef<Crowd | null>(null);
+  const endIntro = useCallback(() => {
+    setIntro(false);
+    try { sessionStorage.setItem(introKey, '1'); } catch { /* private mode: it may replay, that's all */ }
+  }, [introKey]);
+  // the crowd stays under the grid until the start, roars at lights out, then gives way to the race
+  useEffect(() => {
+    if (c.phase === 'grid') return;
+    const cr = crowdRef.current;
+    if (!cr) return;
+    crowdRef.current = null;
+    cr.cheer(1.3);
+    const t = window.setTimeout(() => cr.stop(3), 1800);
+    return () => clearTimeout(t);
+  }, [c.phase]);
+  useEffect(() => () => crowdRef.current?.stop(0.5), []);
 
   // ── Laps, sectors, tyres
   const lapPos = c.focusMs / cfg.lapMs;
@@ -390,6 +415,9 @@ export function RaceScreen({ race }: { race: ActiveRace }) {
           </button>
         )}
       </nav>
+      {intro && weekend && c.phase === 'grid' && (
+        <RaceIntro w={weekend} cfg={cfg} rows={rows} teamColor={teamById(cfg.teamId).color} sound={sound} reduce={reduce} onDone={endIntro} crowdRef={crowdRef} />
+      )}
     </main>
   );
 }

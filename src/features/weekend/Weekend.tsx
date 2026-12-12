@@ -12,6 +12,7 @@ import { useNow } from '../../hooks/useNow';
 import { useWakeLock } from '../../hooks/useWakeLock';
 import { clock, lapTime, minutes } from '../../lib/format';
 import { buzz } from '../../lib/haptics';
+import { unlock } from '../../lib/sound';
 import type { Setup, TyreId, Weekend as W } from '../../types';
 import { TRACK_POWER } from '../../config/balance';
 import { TicketRip } from './Ticket';
@@ -158,7 +159,7 @@ function RaceSetup({ w }: { w: W }) {
             : 'Short race, no mandatory stop. Box any time you need a break.'}
         {!rain && <> {advice.why}</>}
       </p>
-      <button className="btn btn-primary btn-xl" onClick={() => lineUp(tyre)}><IconFlag />Go to the grid</button>
+      <button className="btn btn-primary btn-xl" onClick={() => { if (useRace.getState().settings.sound) unlock(); lineUp(tyre); }}><IconFlag />Go to the grid</button>
     </section>
   );
 }

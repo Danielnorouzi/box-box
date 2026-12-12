@@ -284,3 +284,13 @@ champagne spray is hard to judge in a headless browser running at a few frames a
   empty dark box.
 - **Overtake button:** energy blue instead of lilac. Purple stays for fastest sectors, its meaning in F1.
 - **Race dock on phones:** a grid, so "Box, box" never wraps.
+
+### Race day arrival (RaceIntro)
+- **When it plays:** between "Go to the grid" and the start lights, once per race. Reloading on the grid doesn't replay it. Skip with the button, Escape or Enter.
+- **Scenes** (about ten seconds in all):
+  1. The turnstile scans your stub, with a beep and "Admitted, gate and grandstand".
+  2. The circuit outline draws itself under the Grand Prix name, with the day's conditions.
+  3. The grid fills from pole to your slot, and the engineer does a radio check.
+- **Sound:** a synthesised crowd murmur builds through the intro, stays under the grid, roars at lights out, then fades. All Web Audio, no files.
+- **Conditions:** air temperature, track temperature and wind come from the race seed, within the weather the race already has.
+- **Reduced motion:** a single still card (grid, conditions) with a "To the grid" button.
