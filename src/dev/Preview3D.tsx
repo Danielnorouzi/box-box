@@ -15,6 +15,12 @@ export default function Preview3D() {
   return (
     <div style={{ width: '100vw', height: '100vh', background: '#0d0f12' }}>
       {view === 'car' && <Stage camera={{ position: [5.6, 2.4, 6.2], fov: 30, target: [0, 0.35, 0] }} className="full"><group position={[0.2, 0, 0]}><Car primary="#1a5fd0" secondary="#7fd1ff" number={23} helmet={H} tyre="soft" /></group></Stage>}
+      {view.startsWith('car-') && view !== 'car-top' && (() => {
+        const seg = Number(new URLSearchParams(location.search).get('seg') ?? 40);
+        const cams: Record<string, [number, number, number]> = { 'car-side': [0.01, 0.6, 7.5], 'car-front': [7.5, 0.7, 0.01], 'car-rear': [-5.2, 1.6, 3.4], 'car-low': [3.2, 0.5, 3.6] };
+        const c = cams[view];
+        return c ? <Stage camera={{ position: c, fov: 30, target: [0, 0.4, 0] }} className="full"><Car primary="#1a5fd0" secondary="#7fd1ff" number={23} helmet={H} tyre="soft" seg={seg} /></Stage> : null;
+      })()}
       {view === 'car-top' && <Stage camera={{ position: [0.01, 7, 0.01], fov: 40 }} className="full"><Car primary="#e8102c" secondary="#f5d33c" number={16} helmet={H} /></Stage>}
       {view === 'driver' && <Stage camera={{ position: [0, 1.3, 3.6], fov: 32, target: [0, 1, 0] }} className="full"><group position={[-0.5, 0, 0]}><DriverFigure primary="#ff8a1f" secondary="#1b1f27" number={81} helmet={{ ...H, primary: '#ff8a1f', secondary: '#1b1f27', pattern: 'chevron' }} /></group><group position={[0.6, 0, 0]} rotation={[0, -0.6, 0]}><DriverFigure primary="#1a5fd0" secondary="#7fd1ff" number={23} helmet={H} /></group></Stage>}
       {view === 'trophy' && <Stage camera={{ position: [0, 0.7, 3.4], fov: 32, target: [0, 0.4, 0] }} warm className="full">{['2026-qatar', '2026-monaco', '2026-italy', '2026-japan', '2026-britain'].map((k, i) => <group key={k} position={[(i - 2) * 0.75, 0.1, 0]}><Trophy shapeKey={k} position={((i % 3) + 1) as 1 | 2 | 3} scale={0.9} lines={['Qatar GP', 'P1 · 2026']} /></group>)}</Stage>}

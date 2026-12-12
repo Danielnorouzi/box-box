@@ -60,3 +60,39 @@ Still open (bigger jobs, best done one per session):
   Try a heading or a divider with the group's real drawing instead.
 - **Raw colours:** lint counts about 100 hex values outside tokens. Move them into tokens in `app.css`.
 - **Middle-dot meta lines** on Driver, Season, Race log and Ticket: same fix as the Garage.
+
+## UI research: the car and its parts (Dec 2026)
+
+### Context
+The garage turntable, pit stop and Car R&D screen need a car that reads as a real 2026 Formula 1 car, with
+generic invented liveries, and part pictures that look like real components and improve with each level.
+
+### What the 2026 rules change (the shape to aim for)
+- Smaller, more nimble cars: wheelbase down 200 mm to 3,400 mm, width down 100 mm to 1,900 mm, lighter
+  ([formula1.com](https://www.formula1.com/en/latest/article/everything-you-need-to-know-about-the-new-f1-rules-for-2026.48bv0VTxhIlhrQXmxercXk),
+  [FIA](https://api.fia.com/news/f1s-new-era-everything-you-need-know-about-how-fia-making-formula-1-more-competitive-more)).
+- Active aero: both front and rear wings have moving flaps, a corner mode and a straight mode
+  ([Red Bull guide](https://www.redbullracing.com/int-en/projects/bulls-guide-to-the-f1-2026-regulations/technical-regulations),
+  [The Race](https://www.the-race.com/formula-1/f1-2026-new-car-rules-explained/)). So: a simpler front wing with two
+  moving flaps, and a rear wing of main plane plus a big top flap.
+- Narrower tyres on 18-inch wheels (unchanged rim size), so low-profile tyres with a big rim.
+- From photos of the 2026 launch cars (no team's car is copied): a long narrow nose to a low front wing, high narrow
+  sidepod inlets with a deep undercut, sidepods ramping down to the floor, tight coke-bottle rear, a small shark fin,
+  halo with its fairing, mirrors on stalks, T-camera on the airbox, a rain light under the crash structure.
+
+### Real-time 3D practice (marketplace models looked at)
+Game-ready F1 models on CGTrader and TurboSquid
+([low-poly F1](https://www.cgtrader.com/3d-models/car/racing-car/low-poly-f1-car),
+[generic F1](https://www.cgtrader.com/3d-models/car/racing-car/formula-1-generic-racing-car)) sit between 5k and 30k faces.
+What makes them read as real is not polygon count but: thin sharp wing elements, aerofoil-section suspension arms
+(not round rods), a visible plank and floor edge, carbon weave on the unpainted parts, and paint with clearcoat.
+Phones: merge static parts per material to keep draw calls low.
+
+### Direction
+- **Car:** procedural (lofted body, extruded aerofoils), built to the 2026 dimensions above; materials: clearcoat
+  paint in team colours, carbon weave on floor, wings, halo fairing and suspension, matte rubber, metal on wheel nuts.
+  Generic livery: team colour body, second colour on the nose tip, sidepod flash and wing flaps; number on the nose
+  and engine cover. Phone tier: fewer segments, merged geometry.
+- **Parts on Car R&D:** studio renders of each component made from the same geometry (rendered once to an image,
+  so the list doesn't run nine WebGL canvases), with the part getting visibly more developed per level: more wing
+  elements and slots, floor edge wings and fences, bigger brake discs with more cooling holes, and so on.

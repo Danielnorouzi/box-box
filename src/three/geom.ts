@@ -130,3 +130,47 @@ export function plate(outline: [number, number][], thick: number): THREE.BufferG
   g.translate(0, 0, -thick / 2);
   return g;
 }
+
+/**
+ * A streamlined suspension member from a to b: an elliptical section whose long axis lies flat
+ * (horizontal), like the faired carbon wishbones on a real car rather than round tubes.
+ */
+export function blade(a: THREE.Vector3Tuple, b: THREE.Vector3Tuple, chord = 0.05, thick = 0.014, seg = 8): THREE.BufferGeometry {
+  const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+  const dir = vb.clone().sub(va);
+  const len = dir.length();
+  dir.normalize();
+  const up = Math.abs(dir.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const across = new THREE.Vector3().crossVectors(up, dir).normalize();
+  const thin = new THREE.Vector3().crossVectors(dir, across).normalize();
+  const g = new THREE.CylinderGeometry(1, 1, len, seg, 1);
+  g.translate(0, len / 2, 0);
+  g.scale(chord / 2, 1, thick / 2);
+  g.applyMatrix4(new THREE.Matrix4().makeBasis(across, dir, thin));
+  g.translate(va.x, va.y, va.z);
+  return g;
+}
+
+/** Bend a span-wise (z) wing upward toward its tips: y += lift · (|z| / half)^p. */
+export function bend(g: THREE.BufferGeometry, lift: number, half: number, p = 2): THREE.BufferGeometry {
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.min(1, Math.abs(pos.getZ(i)) / half);
+    pos.setY(i, pos.getY(i) + lift * t ** p);
+  }
+  pos.needsUpdate = true;
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Sweep a wing's trailing tips back: x -= sweep · (|z| / half)^p. */
+export function sweep(g: THREE.BufferGeometry, back: number, half: number, p = 2): THREE.BufferGeometry {
+  const pos = g.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.min(1, Math.abs(pos.getZ(i)) / half);
+    pos.setX(i, pos.getX(i) - back * t ** p);
+  }
+  pos.needsUpdate = true;
+  g.computeVertexNormals();
+  return g;
+}
