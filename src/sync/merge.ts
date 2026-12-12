@@ -1,4 +1,5 @@
 import type { SyncedState } from '../store/raceStore';
+import { normActivity } from '../sim/progression';
 
 const union = <T>(a: T[], b: T[], key: (x: T) => string, pick: (x: T, y: T) => T = x => x) => {
   const m = new Map<string, T>();
@@ -26,7 +27,7 @@ export function mergeStates(local: SyncedState, remote: Partial<SyncedState> | n
   const purchases = union(local.purchases, r.purchases ?? [], x => x.id).sort((a, b) => a.t - b.t);
   const contracts = union(local.contracts, r.contracts ?? [], x => `${x.team}@${x.t}`).sort((a, b) => a.t - b.t);
   const declined = [...new Set([...local.declined, ...(r.declined ?? [])])];
-  const activity = union(local.activity, r.activity ?? [], x => x.id).sort((a, b) => b.t - a.t);
+  const activity = union(local.activity, (r.activity ?? []).map(e => ({ ...e, activity: normActivity(e.activity) })), x => x.id).sort((a, b) => b.t - a.t);
   const newerDriver = (r.driverUpdatedAt ?? 0) > local.driverUpdatedAt;
   const filed = new Set(history.map(h => h.id));
   const active = [local.active, r.active ?? null]

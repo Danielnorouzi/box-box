@@ -97,7 +97,7 @@ export function RaceLog({ history }: { history: RaceResult[] }) {
       </div>
       <figcaption className="racelog-cap">
         {focus && fi ? (
-          <><b>{trackOf(focus).name}</b><span>{trackOf(focus).place} · raced {fi.n}× · best {fi.best < 99 ? `P${fi.best}` : 'DNF'}</span></>
+          <><b>{trackOf(focus).name}</b><span>{trackOf(focus).place}. Raced {fi.n}×, best {fi.best < 99 ? `P${fi.best}` : 'DNF'}.</span></>
         ) : <span>Race a Grand Prix and it lands on the map. Each new circuit draws a route from the last one, like a flight log.</span>}
       </figcaption>
       {legs.out.length > 0 && (

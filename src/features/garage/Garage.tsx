@@ -47,6 +47,17 @@ export function Garage() {
   const champ = useMemo(() => championship(s), [s.history]); // eslint-disable-line react-hooks/exhaustive-deps
   const me = champ.rows.findIndex(r => r.you);
   const hours = studyMs(s) / 3_600_000;
+  // Only numbers that say something: wins and points appear once there are some.
+  const wins = s.history.filter(r => r.position === 1 && r.status === 'finished').length;
+  const points = me >= 0 ? champ.rows[me].points : 0;
+  const finished = s.history.filter(r => r.status === 'finished');
+  const best = finished.length ? Math.min(...finished.map(r => r.position)) : 0;
+  const strip: [string, string][] = [
+    [me >= 0 ? `P${me + 1}` : '–', 'championship'],
+    points > 0 ? [String(points), 'points'] : best ? [`P${best}`, 'best finish'] : [String(s.history.length), s.history.length === 1 ? 'race' : 'races'],
+    wins > 0 ? [String(wins), wins === 1 ? 'win' : 'wins'] : [String(s.history.length), s.history.length === 1 ? 'race' : 'races'],
+    [hours.toFixed(1), 'hours'],
+  ];
   const presets = [...TIME.lapPresets.filter(p => p < track.laps), track.laps];
 
   return (
@@ -109,10 +120,7 @@ export function Garage() {
       </section>
 
       {s.history.length > 0 && <section className="garage-strip num" aria-label="Season so far">
-        <div><b>{me >= 0 ? `P${me + 1}` : '–'}</b><span>championship</span></div>
-        <div><b>{me >= 0 ? champ.rows[me].points : 0}</b><span>points</span></div>
-        <div><b>{s.history.filter(r => r.position === 1 && r.status === 'finished').length}</b><span>wins</span></div>
-        <div><b>{hours.toFixed(1)}</b><span>hours</span></div>
+        {strip.map(([v, l]) => <div key={l}><b>{v}</b><span>{l}</span></div>)}
       </section>}
     </main>
   );

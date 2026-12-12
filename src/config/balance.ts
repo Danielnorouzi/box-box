@@ -139,12 +139,13 @@ export const DRIVER = {
     sleep: { label: 'Sleep', skill: 'consistency', dailyCapMin: 540, unit: 'h' },
     reading: { label: 'Reading', skill: 'racecraft', dailyCapMin: 60, unit: 'min' },
     sport: { label: 'Sport', skill: 'reflexes', dailyCapMin: 120, unit: 'min' },
-    swim: { label: 'Swim', skill: 'wet', dailyCapMin: 60, unit: 'min' },
+    // runs outside in any weather, which is what builds the feel for a wet track
+    run: { label: 'Run', skill: 'wet', dailyCapMin: 60, unit: 'min' },
   },
   rainRaceWetXpPerMin: 0.5,
   /** XP per focused study minute, so studying builds the driver as well as the car. */
   studyXpPerMin: { fitness: 0.25, consistency: 0.9, racecraft: 0.5, reflexes: 0.35, wet: 0 } as Record<string, number>,
-  presets: { gym: [30, 45, 60], sleep: [420, 480, 540], reading: [20, 30, 45], sport: [30, 60, 90], swim: [20, 30, 45] } as Record<string, number[]>,
+  presets: { gym: [30, 45, 60], sleep: [420, 480, 540], reading: [20, 30, 45], sport: [30, 60, 90], run: [20, 30, 45] } as Record<string, number[]>,
   effects: {
     base: 0.0012, // pace at full average skill
     raceForm: 0.0018, // sd of your pace on the day, cut by consistency

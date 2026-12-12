@@ -207,3 +207,56 @@ champagne spray is hard to judge in a headless browser running at a few frames a
   a second head), gaps between limb segments.
 - **Phone tier:** identical silhouette; only segment counts and rounded-box smoothness drop. Small details (grip
   patch, sole) are flat shapes, not extra geometry.
+
+## UI research: whole-app pass and engineer suggestions (Dec 2026)
+
+### What was looked at
+- **Focus-timer apps in 2026** (App Store listings of Focus Rewards, FocusQuest, Tomodo, Focus Timer - Construct, Focus Hero):
+  - https://apps.apple.com/pl/app/focus-rewards-study-timer/id6755358108
+  - https://apps.apple.com/ph/app/focusquest-timer/id6754793578
+  - https://apps.apple.com/us/app/-/id6756241443
+  - https://apps.apple.com/app/6760352271
+  - https://apps.apple.com/app/id6465700009
+  - **Pattern:** XP, streaks and a growing collection, with Live Activities for the running session.
+  - **Lesson:** a reward only lands when it stands for real work ("every achievement represents genuine productivity"),
+    so show a number once it means something rather than a grid of zeros.
+- **Race strategy as engineers call it** (undercut, overcut, pit window):
+  - https://www.gpfans.com/us/f1-news/1016513/f1-undercut-overcut-explained/
+  - https://www.formula1.com/en/latest/article/undercut-vs-overcut-why-tyre-strategy-was-so-finely-poised-in-monaco-and-why.1YYMDkEBnFols8bDWtSXiz
+  - **Undercut:** pit before the car ahead and use fresh tyres to come out in front.
+  - **Overcut:** stay out in clean air while they stop.
+  - **Pit window:** the lap range a stop works in, estimated from tyre life.
+- **F1 game career modes** (F1 24 and F1 25 career and My Team):
+  - https://www.ea.com/news/f124-career-mode-deep-dive
+  - https://www.techradar.com/gaming/f1-25-my-team-hands-on-preview
+  - **Pattern:** R&D is grouped into Aero, Chassis, Powertrain and Durability.
+  - **Fan complaint:** a tree that just "spits out stats". Box Box already groups parts the same way and shows each part's real effect.
+
+### Audit (screenshots of every screen at 390 px and 1280 px, with a played-in save)
+- **Garage:** the season strip showed "0 wins / 0 points" for a new player, and the hero car was clipped at some spin angles.
+- **Ticket:** the wallet seal was a glossy purple orb, because Miami's printing ink was purple. That reads as the purple gradient look.
+- **Car R&D:** small tracked-capital labels ("AERODYNAMICS") above each section.
+- **Settings:** developer instructions in the sync copy, and a cramped quality picker ("Battery saver" wrapping).
+- **Driver and Weekend:** long middle-dot meta lines.
+- **Race engine:** the engineer only called the stop once the tyres were gone. Nothing told a new player why they started last
+  or what to do next.
+
+### Changes
+- **Garage strip:** wins and points appear once there are some. Until then it shows best finish and races run.
+- **Garage car:** the camera fits the spinning car to the canvas's real aspect ratio.
+- **Ticket inks:** purple and pink are out of the palette. The seal is a flat printed sticker on a plain envelope.
+- **Car section titles:** real headings with a hairline rule.
+- **Settings:** plain-language sync copy. The quality picker reads Auto / High / Light.
+- **Meta lines:** short sentences instead of dot chains (the printed ticket keeps its dots).
+- **Engineer:**
+  - a pit-window warning two laps before the tyres go
+  - an undercut call when the car ahead is about to stop
+  - an overcut call when it has just stopped
+  - a defend call when someone is under a second behind
+- **Race card:** an "Engineer's pick" starting tyre with the reason.
+- **Result screen:** a debrief with up to three concrete next steps, each with a button to the screen that does it:
+  - qualify
+  - fewer strikes
+  - the best-value part for the next circuit
+  - the weakest skill and the training that builds it
+- **Training:** Run replaces Swim (same slot: Wet weather). Old saves and synced entries convert automatically.

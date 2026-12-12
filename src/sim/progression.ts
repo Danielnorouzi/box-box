@@ -23,12 +23,18 @@ export const reliabilityOf = (levels: RndLevels) => (partFrac('gearbox', levels.
 
 // ───────── Driver ─────────
 
+/** Saves from before Run replaced Swim still say 'swim'; it counts as a run. */
+export const normActivity = (a: string): ActivityId => (a === 'swim' ? 'run' : a) as ActivityId;
+
 export const skillFrom = (xp: number, skill: SkillId) => 1 - Math.exp(-Math.max(0, xp) / DRIVER.skills[skill].scale);
 
 export function skillXp(log: ActivityEntry[], archetype: Archetype, wetRaceXp: number, studyMin = 0): Record<SkillId, number> {
   const xp: Record<SkillId, number> = { fitness: 0, consistency: 0, racecraft: 0, reflexes: 0, wet: wetRaceXp };
   for (const k of SKILLS) xp[k] += studyMin * (DRIVER.studyXpPerMin[k] ?? 0);
-  for (const e of log) xp[DRIVER.activities[e.activity].skill as SkillId] += e.counted;
+  for (const e of log) {
+    const def = DRIVER.activities[normActivity(e.activity)];
+    if (def) xp[def.skill as SkillId] += e.counted;
+  }
   const boost = DRIVER.archetypes[archetype].boost as Partial<Record<SkillId, number>>;
   for (const k of SKILLS) xp[k] += boost[k] ?? 0;
   return xp;
