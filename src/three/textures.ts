@@ -79,7 +79,8 @@ export function helmetMap(h: Helmet, number: number) {
     }
     // Number on both sides and on the crown at the back.
     g.font = `800 120px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const cx of [W * 0.02, W * 0.5, W * 0.98]) {
+    // number 0 means none (pit crew helmets)
+    for (const cx of number > 0 ? [W * 0.02, W * 0.5, W * 0.98] : []) {
       g.lineWidth = 10; g.strokeStyle = h.primary; g.strokeText(String(number), cx, H * 0.5);
       g.fillStyle = h.accent; g.fillText(String(number), cx, H * 0.5);
     }

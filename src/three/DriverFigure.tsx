@@ -20,9 +20,15 @@ interface Props {
   bottleMouth?: React.RefObject<THREE.Object3D | null>;
   /** A soft shadow under the feet, for figures that stand above the stage floor (the podium). */
   footShadow?: boolean;
+  /** Pit crew: no race number and no HANS device. */
+  crew?: boolean;
+  /** Crew poses: where both hands reach, in the figure's own space (feet at y = 0, facing +z); hands sit 0.24 apart. */
+  reach?: THREE.Vector3Tuple;
+  /** Crew poses: while this object is visible, the right arm goes straight up (the gunner's "done" signal). */
+  signal?: React.RefObject<THREE.Object3D | null>;
 }
 
-export type Pose = 'stand' | 'celebrate' | 'spray' | 'fists' | 'clap' | 'wave';
+export type Pose = 'stand' | 'celebrate' | 'spray' | 'fists' | 'clap' | 'wave' | 'kneel' | 'crouch' | 'work';
 
 const DARK = '#15171c';
 const BALACLAVA = '#1d1f24';
@@ -41,11 +47,12 @@ export function DriverFigure(props: Props) {
   );
 }
 
-function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = true, seg = 32, bottleMouth, footShadow = true }: Props) {
+function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = true, seg = 32, bottleMouth, footShadow = true, crew = false, reach, signal }: Props) {
   const hi = seg >= 32;
   const gltf = useGLTF(hi ? fullUrl : liteUrl, false, true);
   const root = useRef<THREE.Group>(null);
   const shadows = useRef<(THREE.Mesh | null)[]>([]);
+  const posed = useRef('');
 
   // One clone per figure so each driver poses on its own skeleton.
   const { scene, bones, anchor, neck, handR, wristL, wristR } = useMemo(() => {
@@ -113,9 +120,9 @@ function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = tru
     return { scene, bones, anchor, neck, handR, wristL, wristR };
   }, [gltf.scene]);
 
-  const suitTex = useMemo(() => suitMap(primary, secondary, number), [primary, secondary, number]);
+  const suitTex = useMemo(() => suitMap(primary, secondary, crew ? 0 : number), [primary, secondary, number, crew]);
   const folds = useMemo(() => foldMap(), []);
-  const helmetTex = useMemo(() => helmetMap(helmet, number), [helmet, number]);
+  const helmetTex = useMemo(() => helmetMap(helmet, crew ? 0 : number), [helmet, number, crew]);
 
   // Materials: the suit gets a texture projected front and back from the rest pose (see suitMap); the rest are tints.
   useLayoutEffect(() => {
@@ -146,7 +153,10 @@ function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = tru
       root.current.rotation.y = Math.sin(t * 0.6) * 0.05;
       root.current.position.y = Math.sin(t * 1.6) * 0.003;
     }
-    applyPose(bones, rest, pose, idle ? t : 0, scene);
+    if (CREW_POSES.has(pose)) {
+      const key = `${pose}|${reach?.join()}|${signal?.current?.visible ? 1 : 0}`;
+      if (posed.current !== key) { posed.current = key; applyCrewPose(bones, rest, pose, scene, reach ?? [0, 0.9, 0.45], !!signal?.current?.visible); }
+    } else applyPose(bones, rest, pose, idle ? t : 0, scene);
     // contact shadows follow the boots
     for (const [i, k] of (['foot_l', 'foot_r'] as const).entries()) {
       const m = shadows.current[i];
@@ -161,7 +171,7 @@ function Driver({ primary, secondary, number, helmet, pose = 'stand', idle = tru
     <group ref={root}>
       <primitive object={scene} />
       {createPortal(<HelmetShell tex={helmetTex} seg={seg} />, anchor)}
-      {createPortal(<Collar primary={primary} secondary={secondary} seg={seg} />, neck)}
+      {createPortal(<Collar primary={primary} secondary={secondary} seg={seg} hans={!crew} />, neck)}
       {createPortal(<Cuff color={secondary} seg={seg} />, wristL)}
       {createPortal(<Cuff color={secondary} seg={seg} />, wristR)}
       {bottleMouth && createPortal(<Bottle mouth={bottleMouth} />, handR)}
@@ -205,7 +215,7 @@ function HelmetShell({ tex, seg }: { tex: THREE.Texture; seg: number }) {
 }
 
 /** High fireproof collar in suit colours, with the HANS device sitting on the shoulders over it. */
-function Collar({ primary, secondary, seg }: { primary: string; secondary: string; seg: number }) {
+function Collar({ primary, secondary, seg, hans = true }: { primary: string; secondary: string; seg: number; hans?: boolean }) {
   return (
     <group>
       <mesh position={[0, 0.05, 0]}>
@@ -216,10 +226,10 @@ function Collar({ primary, secondary, seg }: { primary: string; secondary: strin
         <torusGeometry args={[0.064, 0.007, 6, seg]} />
         <meshStandardMaterial color={secondary} roughness={0.7} />
       </mesh>
-      <mesh position={[0, 0.0, -0.025]} rotation={[Math.PI / 2 - 0.2, 0, 0]}>
+      {hans && <mesh position={[0, 0.0, -0.025]} rotation={[Math.PI / 2 - 0.2, 0, 0]}>
         <torusGeometry args={[0.105, 0.026, 8, 24, Math.PI * 1.3]} />
         <meshStandardMaterial color={DARK} roughness={0.5} />
-      </mesh>
+      </mesh>}
     </group>
   );
 }
@@ -448,6 +458,103 @@ function applyPose(b: Record<string, THREE.Bone>, rest: Record<string, THREE.Qua
   scene.position.y = (floor0 - footFloor(b)) / sy;
 }
 
+// ---- pit crew poses ----------------------------------------------------------------------------------------
+
+const CREW_POSES = new Set<Pose>(['kneel', 'crouch', 'work']);
+const vS = new THREE.Vector3(), vT = new THREE.Vector3(), vE = new THREE.Vector3(), vP = new THREE.Vector3(), vQ = new THREE.Vector3();
+
+/** Lowest ground contact: boots, and the knees when kneeling (the knee joint sits ~4 cm above the kneecap). */
+function contact(b: Record<string, THREE.Bone>, knees: boolean) {
+  let y = footFloor(b);
+  if (knees) for (const k of ['calf_l', 'calf_r']) y = Math.min(y, b[k].getWorldPosition(vg).y - 0.04);
+  return y;
+}
+
+/**
+ * Two-bone arm IK: puts the hand on `target` (world), with the elbow bending out and down like a mechanic's.
+ */
+function reachTo(b: Record<string, THREE.Bone>, s: 'l' | 'r', target: THREE.Vector3) {
+  const side = s === 'l' ? 1 : -1;
+  const up = b[`upperarm_${s}`], low = b[`lowerarm_${s}`], hd = b[`hand_${s}`];
+  up.updateMatrixWorld(true);
+  const S = up.getWorldPosition(vS);
+  const L1 = low.getWorldPosition(va).distanceTo(S), L2 = hd.getWorldPosition(vb).distanceTo(va);
+  const toT = vT.copy(target).sub(S);
+  const d = THREE.MathUtils.clamp(toT.length(), 0.05, (L1 + L2) * 0.995);
+  toT.normalize();
+  const a = (L1 * L1 - L2 * L2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, L1 * L1 - a * a));
+  const pole = vP.set(side * 0.7, -1, -0.3).applyQuaternion(frame);
+  pole.sub(vQ.copy(toT).multiplyScalar(pole.dot(toT))).normalize();
+  const E = vE.copy(S).addScaledVector(toT, a).addScaledVector(pole, h);
+  // aimW uses va/vb/vd internally, so directions go in vQ
+  aimW(up, low, vQ.copy(E).sub(S));
+  aimW(low, hd, vQ.copy(target).sub(low.getWorldPosition(vT)));
+  twist(low, hd, side * 1.1); // palms in and down, onto the gun grip or the wheel
+}
+
+/**
+ * Pit crew: kneeling on one knee (wheel guns), a deep squat (wheel off and on, stabilisers), or a working stance
+ * (jacks, release). Legs and back are set first and the body dropped to the floor; then the hands are put on `reach`.
+ */
+function applyCrewPose(b: Record<string, THREE.Bone>, rest: Record<string, THREE.Quaternion>, pose: Pose, scene: THREE.Object3D,
+  reach: THREE.Vector3Tuple, signal: boolean) {
+  scene.position.y = 0;
+  for (const k in rest) b[k].quaternion.copy(rest[k]);
+  scene.updateMatrixWorld(true);
+  const parent = scene.parent ?? scene;
+  parent.getWorldQuaternion(frame);
+  const floor0 = footFloor(b);
+  for (const sd of ['l', 'r'] as const) b[`ball_${sd}`].getWorldPosition(footRest[sd]).sub(b[`foot_${sd}`].getWorldPosition(vg));
+  const flat = (sd: 'l' | 'r', out: number) => aimW(b[`foot_${sd}`], b[`ball_${sd}`], vg.copy(footRest[sd]).applyAxisAngle(va.set(0, 1, 0).applyQuaternion(frame), out));
+
+  const lean = pose === 'kneel' ? 0.3 : pose === 'crouch' ? 0.55 : 0.16;
+  turn(b.pelvis, dir(1, 0, 0), lean * 0.4);
+  turn(b.spine_01, dir(1, 0, 0), lean * 0.35);
+  turn(b.spine_02, dir(1, 0, 0), lean * 0.3);
+  turn(b.spine_03, dir(1, 0, 0), lean * 0.2);
+  turn(b.neck_01, dir(1, 0, 0), -lean * 0.8); // eyes stay on the job
+
+  for (const sd of ['l', 'r'] as const) {
+    const side = sd === 'l' ? 1 : -1;
+    const thigh = b[`thigh_${sd}`], calf = b[`calf_${sd}`], foot = b[`foot_${sd}`], ball = b[`ball_${sd}`];
+    if (pose === 'kneel' && side === 1) { // knee down, shin flat behind, toes tucked
+      aim(thigh, calf, dir(0.12, -1, 0.18));
+      aim(calf, foot, dir(0.02, -0.1, -1));
+      aim(foot, ball, dir(0, -0.85, -0.5));
+    } else if (pose === 'kneel') { // front leg: foot planted ahead, knee up
+      aim(thigh, calf, dir(-0.2, -0.12, 1));
+      aim(calf, foot, dir(-0.04, -1, -0.05));
+      flat(sd, -0.15);
+    } else if (pose === 'crouch') { // deep squat, knees out over the toes
+      aim(thigh, calf, dir(side * 0.17, -0.45, 1));
+      aim(calf, foot, dir(side * 0.04, -1, -0.3));
+      flat(sd, side * 0.22);
+    } else { // working stance: feet apart, knees soft
+      aim(thigh, calf, dir(side * 0.16, -1, 0.14));
+      aim(calf, foot, dir(side * 0.08, -1, -0.08));
+      flat(sd, side * 0.25);
+    }
+  }
+  // drop the body onto the floor before placing the hands, so the reach targets are measured from the ground
+  scene.updateMatrixWorld(true);
+  const sy = parent.getWorldScale(vg).y || 1;
+  scene.position.y = (floor0 - contact(b, pose === 'kneel')) / sy;
+  scene.updateMatrixWorld(true);
+
+  for (const sd of ['l', 'r'] as const) {
+    const side = sd === 'l' ? 1 : -1;
+    if (signal && sd === 'r') { // the gunner's free arm straight up, fist closed
+      aim(b.upperarm_r, b.lowerarm_r, dir(-0.2, 1, 0.05));
+      aim(b.lowerarm_r, b.hand_r, dir(-0.05, 1, 0.05));
+      hand(b, sd, 1);
+      continue;
+    }
+    // reach points are relative to the floor under the figure, which is the parent's origin
+    reachTo(b, sd, parent.localToWorld(vg.set(reach[0] + side * 0.12, reach[1], reach[2])).clone());
+    hand(b, sd, 0.7);
+  }
+}
+
 // ---- suit ------------------------------------------------------------------------------------------------
 
 const FONT = '"Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif';
@@ -492,8 +599,10 @@ function suitMap(primary: string, secondary: string, number: number) {
     // number: on the chest beside the zip, bigger between the shoulders on the back
     g.font = `800 ${half ? 96 : 58}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     const ny = Y(half ? 1.3 : 1.33), nx = X(half, half ? 0 : 0.085);
-    g.lineWidth = half ? 8 : 6; g.strokeStyle = secondary; g.strokeText(String(number), nx, ny);
-    g.fillStyle = '#ffffff'; g.fillText(String(number), nx, ny);
+    if (number > 0) {
+      g.lineWidth = half ? 8 : 6; g.strokeStyle = secondary; g.strokeText(String(number), nx, ny);
+      g.fillStyle = '#ffffff'; g.fillText(String(number), nx, ny);
+    }
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
