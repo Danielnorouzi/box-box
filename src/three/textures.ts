@@ -79,7 +79,8 @@ export function helmetMap(h: Helmet, number: number) {
     }
     // Number on both sides and on the crown at the back.
     g.font = `800 120px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    for (const cx of [W * 0.02, W * 0.5, W * 0.98]) {
+    // number 0 means none (pit crew helmets)
+    for (const cx of number > 0 ? [W * 0.02, W * 0.5, W * 0.98] : []) {
       g.lineWidth = 10; g.strokeStyle = h.primary; g.strokeText(String(number), cx, H * 0.5);
       g.fillStyle = h.accent; g.fillText(String(number), cx, H * 0.5);
     }
@@ -132,5 +133,43 @@ export function plaque(lines: string[], metal: string) {
     g.fillStyle = 'rgba(30,20,0,0.85)'; g.textAlign = 'center';
     g.font = `700 44px ${FONT}`; g.fillText(lines[0] ?? '', 256, 62);
     g.font = `500 32px ${FONT}`; g.fillText(lines[1] ?? '', 256, 112);
+  });
+}
+
+/**
+ * Generic livery for the lofted body panels (u runs nose → tail, v runs round the section: 0 = left side,
+ * 0.25 = top, 0.5 = right side, 0.75 = bottom). Team colour on top, bare carbon-black below the waistline with a
+ * pinstripe in the second colour, and one accent per panel. Invented, not any real team's livery.
+ */
+export function liveryMap(primary: string, secondary: string, kind: 'tub' | 'pod' | 'cover') {
+  return make(`livery:${kind}:${primary}:${secondary}`, 512, 256, g => {
+    const W = 512, H = 256;
+    const Y = (v: number) => (1 - v) * H;
+    g.fillStyle = primary; g.fillRect(0, 0, W, H);
+    const black = '#111215';
+    // lower half: carbon black, with a thin secondary pinstripe along the waistline
+    const low0 = kind === 'pod' ? 0.6 : 0.57, low1 = kind === 'pod' ? 0.9 : 0.93;
+    if (kind !== 'cover') {
+      g.fillStyle = black; g.fillRect(0, Y(low1), W, Y(low0) - Y(low1));
+      g.fillStyle = secondary;
+      g.fillRect(0, Y(low0) - 3, W, 3);
+      g.fillRect(0, Y(low1), W, 3);
+    }
+    g.fillStyle = secondary;
+    if (kind === 'tub') {
+      g.fillRect(0, 0, W * 0.07, H); // nose tip
+      // spine stripe along the top of the nose, fading out at the cockpit
+      const grd = g.createLinearGradient(W * 0.07, 0, W * 0.5, 0);
+      grd.addColorStop(0, secondary); grd.addColorStop(1, primary);
+      g.fillStyle = grd; g.fillRect(W * 0.07, Y(0.28), W * 0.43, Y(0.22) - Y(0.28));
+    } else if (kind === 'pod') {
+      // a swept flash from the inlet lip along the top of the sidepod
+      g.beginPath();
+      g.moveTo(0, Y(0.08)); g.lineTo(W * 0.08, Y(0.08)); g.lineTo(W * 0.62, Y(0.22)); g.lineTo(W * 0.62, Y(0.27));
+      g.lineTo(W * 0.08, Y(0.42)); g.lineTo(0, Y(0.42)); g.closePath(); g.fill();
+      g.fillRect(0, 0, W * 0.035, H); // inlet lip
+    } else {
+      g.fillRect(0, Y(0.27), W, Y(0.23) - Y(0.27)); // spine
+    }
   });
 }

@@ -6,7 +6,8 @@ export default defineConfig(({ mode }) => ({
   // `--mode artifact` builds a single-page preview without the service worker.
   base: mode === 'artifact' ? './' : '/',
   resolve: mode === 'artifact' ? { alias: { 'virtual:pwa-register': '/src/pwa-stub.ts' } } : undefined,
-  build: mode === 'artifact' ? { rollupOptions: { output: { inlineDynamicImports: true } } } : undefined,
+  // The artifact is one HTML file, so models are inlined as data URLs there.
+  build: mode === 'artifact' ? { assetsInlineLimit: 4 * 1024 * 1024, rollupOptions: { output: { inlineDynamicImports: true } } } : undefined,
   plugins: [
     react(),
     mode !== 'artifact' && VitePWA({
@@ -14,6 +15,7 @@ export default defineConfig(({ mode }) => ({
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       workbox: {
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,glb}'],
         runtimeCaching: [{
           urlPattern: /^https:\/\/fonts\.(googleapis|gstatic)\.com\/.*/i,
           handler: 'CacheFirst',

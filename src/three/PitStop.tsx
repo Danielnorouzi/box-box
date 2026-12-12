@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Car } from './Car';
+import { DriverFigure } from './DriverFigure';
 import { Wheel, WHEELS, TRACK, wheelRadius } from './Wheel';
 import type { Helmet, TyreId } from '../types';
 
@@ -29,92 +30,23 @@ const easeInOut = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 
 
 // ───────── crew ─────────
 
-/** A capsule spanning two points: the building block for limbs. */
-function Limb({ a, b, r, color }: { a: THREE.Vector3Tuple; b: THREE.Vector3Tuple; r: number; color: string }) {
-  const { pos, quat, len } = useMemo(() => {
-    const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
-    const d = vb.clone().sub(va);
-    return {
-      pos: va.clone().add(vb).multiplyScalar(0.5),
-      quat: new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize()),
-      len: Math.max(0.001, d.length() - r * 2),
-    };
-  }, [a, b, r]);
-  return (
-    <mesh position={pos} quaternion={quat} castShadow>
-      <capsuleGeometry args={[r, len, 4, 10]} />
-      <meshStandardMaterial color={color} roughness={0.72} />
-    </mesh>
-  );
-}
-
-type Pose = 'kneel' | 'stand' | 'crouch';
+type CrewPose = 'kneel' | 'stand' | 'crouch';
 
 /**
- * A pit crew member in team overalls and a full-face helmet (no face, no likeness). Local space:
- * faces +z, feet on y = 0. Arms reach towards `hands` (local), or straight up when `handUp`.
+ * A pit crew member: the same realistic body as the drivers (see DriverFigure) in team overalls and a plain
+ * white crew helmet, so nobody has a face or a likeness. Local space: faces +z, feet on y = 0, and both hands
+ * reach for `hands` (local). `signalRef` is shown when the gunner's nut is done; the figure raises its arm then.
  */
-function Crew({ pose, suit, trim, hands = [0, 0.6, 0.45], signalRef }: {
-  pose: Pose; suit: string; trim: string; hands?: THREE.Vector3Tuple; signalRef?: React.Ref<THREE.Group>;
+function Crew({ pose, suit, trim, hands = [0, 0.6, 0.45], signalRef, seg }: {
+  pose: CrewPose; suit: string; trim: string; hands?: THREE.Vector3Tuple; signalRef?: (el: THREE.Group | null) => void; seg: number;
 }) {
-  const P = useMemo(() => {
-    if (pose === 'kneel') return { hip: 0.48, sh: 0.98, lean: 0.16, head: 1.16, knees: [[-0.12, 0.1, 0.0], [0.12, 0.1, 0.0]] as THREE.Vector3Tuple[], feet: [[-0.12, 0.06, -0.42], [0.12, 0.06, -0.42]] as THREE.Vector3Tuple[] };
-    if (pose === 'crouch') return { hip: 0.66, sh: 1.14, lean: 0.2, head: 1.32, knees: [[-0.13, 0.42, 0.22], [0.13, 0.42, 0.22]] as THREE.Vector3Tuple[], feet: [[-0.13, 0.06, 0.02], [0.13, 0.06, 0.02]] as THREE.Vector3Tuple[] };
-    return { hip: 0.92, sh: 1.45, lean: 0.03, head: 1.64, knees: [[-0.11, 0.48, 0.02], [0.11, 0.48, 0.02]] as THREE.Vector3Tuple[], feet: [[-0.11, 0.06, 0.0], [0.11, 0.06, 0.0]] as THREE.Vector3Tuple[] };
-  }, [pose]);
-  const hipZ = pose === 'kneel' ? -0.06 : 0;
-  const hipL: THREE.Vector3Tuple = [-0.11, P.hip, hipZ], hipR: THREE.Vector3Tuple = [0.11, P.hip, hipZ];
-  const shL: THREE.Vector3Tuple = [-0.2, P.sh, P.lean], shR: THREE.Vector3Tuple = [0.2, P.sh, P.lean];
-  const dark = '#16181c';
+  const sig = useRef<THREE.Group | null>(null);
+  const helmet = useMemo<Helmet>(() => ({ primary: '#eef0f3', secondary: trim, accent: suit, pattern: 'stripe' }), [suit, trim]);
   return (
     <group>
-      {/* legs */}
-      {[0, 1].map(i => (
-        <group key={i}>
-          <Limb a={i ? hipR : hipL} b={P.knees[i]} r={0.075} color={suit} />
-          <Limb a={P.knees[i]} b={P.feet[i]} r={0.065} color={suit} />
-          <mesh position={[P.feet[i][0], 0.05, P.feet[i][2] + (pose === 'kneel' ? -0.04 : 0.06)]} castShadow>
-            <boxGeometry args={[0.1, 0.08, 0.22]} />
-            <meshStandardMaterial color={dark} roughness={0.6} />
-          </mesh>
-        </group>
-      ))}
-      {/* torso: overalls with a trim band */}
-      <Limb a={[0, P.hip + 0.02, hipZ]} b={[0, P.sh - 0.06, P.lean]} r={0.17} color={suit} />
-      <mesh position={[0, (P.hip + P.sh) / 2, (hipZ + P.lean) / 2]} rotation={[-Math.atan2(P.lean - hipZ, P.sh - P.hip), 0, 0]}>
-        <cylinderGeometry args={[0.178, 0.178, 0.06, 20]} />
-        <meshStandardMaterial color={trim} roughness={0.6} />
-      </mesh>
-      {/* shoulder yoke in the trim colour */}
-      <mesh position={[0, P.sh - 0.02, P.lean]} scale={[1.25, 0.55, 0.9]}><sphereGeometry args={[0.17, 16, 10]} /><meshStandardMaterial color={trim} roughness={0.6} /></mesh>
-      {/* arms */}
-      {/* the 'done' signal: a gunner's free arm goes straight up when the nut is torqued */}
-      {signalRef && (
-        <group ref={signalRef} visible={false}>
-          <Limb a={[-0.2, P.sh, P.lean]} b={[-0.3, P.sh + 0.3, P.lean]} r={0.055} color={suit} />
-          <Limb a={[-0.3, P.sh + 0.3, P.lean]} b={[-0.32, P.sh + 0.58, P.lean]} r={0.048} color={suit} />
-          <mesh position={[-0.32, P.sh + 0.62, P.lean]}><sphereGeometry args={[0.058, 10, 8]} /><meshStandardMaterial color="#16181c" /></mesh>
-        </group>
-      )}
-      <group>
-        {[shL, shR].map((sh, i) => {
-          const hand: THREE.Vector3Tuple = [hands[0] + (i ? 0.12 : -0.12), hands[1], hands[2]];
-          const elbow: THREE.Vector3Tuple = [(sh[0] + hand[0]) / 2 + (i ? 0.08 : -0.08), (sh[1] + hand[1]) / 2 - 0.05, (sh[2] + hand[2]) / 2];
-          return (
-            <group key={i}>
-              <Limb a={sh} b={elbow} r={0.055} color={suit} />
-              <Limb a={elbow} b={hand} r={0.048} color={suit} />
-              <mesh position={hand} castShadow><sphereGeometry args={[0.055, 10, 8]} /><meshStandardMaterial color={dark} roughness={0.7} /></mesh>
-            </group>
-          );
-        })}
-      </group>
-      {/* helmet with dark visor */}
-      <group position={[0, P.head, P.lean + 0.04]}>
-        <mesh castShadow><sphereGeometry args={[0.15, 20, 16]} /><meshPhysicalMaterial color="#eef0f3" roughness={0.25} clearcoat={1} /></mesh>
-        <mesh rotation={[0, 0, 0]}><sphereGeometry args={[0.152, 20, 8, Math.PI * 0.14, Math.PI * 0.72, Math.PI * 0.38, Math.PI * 0.2]} /><meshPhysicalMaterial color="#0b0d12" roughness={0.05} metalness={0.6} clearcoat={1} /></mesh>
-        <mesh position={[0, 0.02, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.15, 0.012, 6, 24]} /><meshStandardMaterial color={trim} /></mesh>
-      </group>
+      <group visible={false} ref={el => { sig.current = el; signalRef?.(el); }} />
+      <DriverFigure crew primary={suit} secondary={trim} number={0} helmet={helmet} pose={pose === 'stand' ? 'work' : pose}
+        reach={hands} signal={sig} idle={false} seg={seg} />
     </group>
   );
 }
@@ -323,31 +255,31 @@ export function PitStop({ phase, phaseStartedAt, oldTyre, newTyre, team, team2, 
           <group ref={el => { newW.current[i] = el; }}><Wheel rear={w.rear} side={w.side} compound={newTyre} accent={team2} seg={seg} /></group>
           {/* gun operator kneels square to the hub; wheel-off behind, wheel-on in front */}
           <group position={[w.x, 0, w.side * (TRACK + 0.98)]} rotation={[0, w.side > 0 ? Math.PI : 0, 0]}>
-            <Crew pose="kneel" suit={crewSuit} trim={crewTrim} hands={[0, 0.42, 0.42]} signalRef={el => { gunArms.current[i] = el; }} />
+            <Crew seg={seg} pose="kneel" suit={crewSuit} trim={crewTrim} hands={[0, 0.42, 0.42]} signalRef={el => { gunArms.current[i] = el; }} />
           </group>
           <group ref={el => { guns.current[i] = el; }} rotation={[0, w.side > 0 ? Math.PI : 0, 0]}>
             <group><Gun glow={el => { gunGlow.current[i] = el; }} /></group>
           </group>
           <group position={[w.x + (w.rear ? -0.7 : 0.7), 0, w.side * (TRACK + 1.0)]} rotation={[0, w.side > 0 ? Math.PI + (w.rear ? -0.5 : 0.5) : (w.rear ? 0.5 : -0.5), 0]}>
-            <Crew pose="crouch" suit={crewSuit} trim={crewTrim} hands={[0, 0.5, 0.42]} />
+            <Crew seg={seg} pose="crouch" suit={crewSuit} trim={crewTrim} hands={[0, 0.5, 0.42]} />
           </group>
           <group position={[w.x + (w.rear ? 0.75 : -0.75), 0, w.side * (TRACK + 1.05)]} rotation={[0, w.side > 0 ? Math.PI + (w.rear ? 0.5 : -0.5) : (w.rear ? -0.5 : 0.5), 0]}>
-            <Crew pose="crouch" suit={crewSuit} trim={crewTrim} hands={[0, 0.42, 0.5]} />
+            <Crew seg={seg} pose="crouch" suit={crewSuit} trim={crewTrim} hands={[0, 0.42, 0.5]} />
           </group>
         </group>
       ))}
       {/* front jack: operator ahead of the nose; rear jack behind the gearbox */}
       <group position={[2.75, 0, 0]}><Jack color={team2} refGroup={jackF} /></group>
-      <group position={[3.95, 0, 0]} rotation={[0, -Math.PI / 2, 0]}><Crew pose="stand" suit={crewSuit} trim={crewTrim} hands={[0, 0.95, 0.5]} /></group>
+      <group position={[3.95, 0, 0]} rotation={[0, -Math.PI / 2, 0]}><Crew seg={seg} pose="stand" suit={crewSuit} trim={crewTrim} hands={[0, 0.95, 0.5]} /></group>
       <group position={[-2.35, 0, 0]} rotation={[0, Math.PI, 0]}><Jack color={team2} refGroup={jackR} /></group>
-      <group position={[-3.5, 0, 0]} rotation={[0, Math.PI / 2, 0]}><Crew pose="stand" suit={crewSuit} trim={crewTrim} hands={[0, 0.95, 0.5]} /></group>
+      <group position={[-3.5, 0, 0]} rotation={[0, Math.PI / 2, 0]}><Crew seg={seg} pose="stand" suit={crewSuit} trim={crewTrim} hands={[0, 0.95, 0.5]} /></group>
       {/* stabilisers at the sidepods, release controller by the light */}
       {[1, -1].map(side => (
         <group key={side} position={[0.2, 0, side * 1.35]} rotation={[0, side > 0 ? Math.PI : 0, 0]}>
-          <Crew pose="crouch" suit={crewSuit} trim={crewTrim} hands={[0, 0.55, 0.55]} />
+          <Crew seg={seg} pose="crouch" suit={crewSuit} trim={crewTrim} hands={[0, 0.55, 0.55]} />
         </group>
       ))}
-      <group position={[2.2, 0, -2.55]} rotation={[0, 0.4, 0]}><Crew pose="stand" suit={crewSuit} trim={crewTrim} hands={[0, 1.1, 0.35]} /></group>
+      <group position={[2.2, 0, -2.55]} rotation={[0, 0.4, 0]}><Crew seg={seg} pose="stand" suit={crewSuit} trim={crewTrim} hands={[0, 1.1, 0.35]} /></group>
     </group>
   );
 }

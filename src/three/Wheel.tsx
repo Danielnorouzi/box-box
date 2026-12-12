@@ -5,7 +5,8 @@ import { TYRES } from '../config/balance';
 import type { TyreId } from '../types';
 
 // Wheel layout, shared by the car and the pit stop. Units ≈ metres, +x forward.
-export const FRONT_X = 1.75, REAR_X = -1.85, TRACK = 0.8;
+// 2026 rules: 3.4 m wheelbase, 1.9 m overall width, 18-inch rims, front tyres narrower than the rears.
+export const FRONT_X = 1.7, REAR_X = -1.7, TRACK = 0.78;
 export const WHEELS = [
   { id: 'FL', x: FRONT_X, side: 1, rear: false },
   { id: 'FR', x: FRONT_X, side: -1, rear: false },
@@ -13,12 +14,14 @@ export const WHEELS = [
   { id: 'RR', x: REAR_X, side: -1, rear: true },
 ] as const;
 export type WheelId = typeof WHEELS[number]['id'];
-export const wheelRadius = (rear: boolean) => (rear ? 0.37 : 0.36);
+export const wheelRadius = (rear: boolean) => (rear ? 0.36 : 0.355);
+export const wheelWidth = (rear: boolean) => (rear ? 0.375 : 0.28);
+const RIM = 0.229; // 18-inch
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
 const tyreGeo = (rear: boolean, seg: number) => {
   const k = `${rear}:${seg}`;
-  if (!geoCache.has(k)) geoCache.set(k, rear ? tyre(0.37, 0.4, 0.24, seg + 8) : tyre(0.36, 0.3, 0.24, seg + 8));
+  if (!geoCache.has(k)) geoCache.set(k, tyre(wheelRadius(rear), wheelWidth(rear), RIM, seg + 8));
   return geoCache.get(k)!;
 };
 
@@ -31,9 +34,9 @@ export function Wheel({ rear, side, compound, accent, seg = 40, spin = 0, nutSpi
   rear: boolean; side: number; compound: TyreId; accent: string; seg?: number; spin?: number; nutSpin?: number; worn?: number;
 }) {
   const r = wheelRadius(rear);
-  const w = rear ? 0.4 : 0.3;
+  const w = wheelWidth(rear);
   const band = TYRES[compound].color;
-  const spokes = useMemo(() => [0, 1, 2, 3, 4].map(i => (i / 5) * Math.PI * 2), []);
+  const spokes = useMemo(() => Array.from({ length: 10 }, (_, i) => (i / 10) * Math.PI * 2), []);
   return (
     <group rotation={[0, 0, spin]}>
       <mesh geometry={tyreGeo(rear, seg)} castShadow receiveShadow>
@@ -56,20 +59,24 @@ export function Wheel({ rear, side, compound, accent, seg = 40, spin = 0, nutSpi
       ))}
       {/* rim barrel */}
       <mesh rotation={[Math.PI / 2, 0, 0]}>
-        <cylinderGeometry args={[0.235, 0.235, w * 0.86, 32, 1, true]} />
+        <cylinderGeometry args={[RIM, RIM, w * 0.86, 32, 1, true]} />
         <meshStandardMaterial color="#25282e" metalness={0.85} roughness={0.35} side={THREE.DoubleSide} />
       </mesh>
       {/* outer face: spokes, hub, nut */}
       <group position={[0, 0, side * (w / 2 - 0.035)]}>
         {spokes.map(a => (
-          <mesh key={a} rotation={[0, 0, a]} position={[Math.cos(a) * 0.115, Math.sin(a) * 0.115, 0]}>
-            <boxGeometry args={[0.2, 0.035, 0.02]} />
+          <mesh key={a} rotation={[0, 0, a]} position={[Math.cos(a) * 0.14, Math.sin(a) * 0.14, side * -0.012]}>
+            <boxGeometry args={[0.18, 0.018, 0.016]} />
             <meshStandardMaterial color="#3a3e46" metalness={0.9} roughness={0.28} />
           </mesh>
         ))}
         <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.07, 0.07, 0.04, 24]} />
-          <meshStandardMaterial color={accent} metalness={0.6} roughness={0.3} />
+          <cylinderGeometry args={[0.06, 0.066, 0.04, 24]} />
+          <meshStandardMaterial color="#2c3038" metalness={0.9} roughness={0.3} />
+        </mesh>
+        <mesh position={[0, 0, side * 0.021]}>
+          <ringGeometry args={[0.048, 0.06, 24]} />
+          <meshStandardMaterial color={accent} metalness={0.4} roughness={0.4} side={THREE.DoubleSide} />
         </mesh>
         <mesh rotation={[Math.PI / 2, nutSpin, 0]} position={[0, 0, side * 0.03]}>
           <cylinderGeometry args={[0.042, 0.042, 0.04, 6]} />
