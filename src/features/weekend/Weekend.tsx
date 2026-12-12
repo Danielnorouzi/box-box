@@ -5,6 +5,7 @@ import { roundById, weekendLabel } from '../../data/calendar';
 import { trackOf } from '../../data/tracks';
 import { TYRES } from '../../config/balance';
 import { needsStop, stintLaps } from '../../sim/race';
+import { tyreAdvice } from '../../sim/advice';
 import { lapMsFor } from '../../sim/setup';
 import { teamOf } from '../../store/derive';
 import { useNow } from '../../hooks/useNow';
@@ -116,7 +117,8 @@ function Quali({ w }: { w: W }) {
 function RaceSetup({ w }: { w: W }) {
   const lineUp = useRace(s => s.lineUp);
   const rain = w.weather === 'rain';
-  const [tyre, setTyre] = useState<TyreId>(rain ? 'inter' : 'medium');
+  const advice = tyreAdvice(w.laps, w.weather);
+  const [tyre, setTyre] = useState<TyreId>(advice.tyre);
   const stop = needsStop({ laps: w.laps, weather: w.weather });
   const choices: TyreId[] = rain ? ['inter'] : ['soft', 'medium', 'hard'];
   return (
@@ -131,7 +133,7 @@ function RaceSetup({ w }: { w: W }) {
         {choices.map(t => (
           <button key={t} role="radio" aria-checked={tyre === t} className="tyre-pick" onClick={() => setTyre(t)} style={{ '--tyre': TYRES[t].color } as React.CSSProperties}>
             <span className="tyre-dot" aria-hidden>{TYRES[t].label[0]}</span>
-            <b>{TYRES[t].label}</b>
+            <b>{TYRES[t].label}{t === advice.tyre && !rain && <span className="pick">Engineer’s pick</span>}</b>
             <small className="num">~{stintLaps(t, w.laps)} laps · credits ×{TYRES[t].mult.toFixed(2)}</small>
           </button>
         ))}
@@ -140,6 +142,7 @@ function RaceSetup({ w }: { w: W }) {
         {rain ? 'Wet race: intermediates only, and every focused minute earns 25% more.'
           : stop ? `${w.laps} laps means one pit stop is mandatory. A stop is your break: five minutes and the field waits.`
             : 'Short race, no mandatory stop. Box any time you need a break.'}
+        {!rain && <> {advice.why}</>}
       </p>
       <button className="btn btn-primary btn-xl" onClick={() => lineUp(tyre)}><IconFlag />Go to the grid</button>
     </section>
@@ -169,7 +172,7 @@ export function WeekendScreen() {
               <button className="link back" onClick={s.leaveWeekend}><IconBack />Garage</button>
               <div>
                 <h2>{round.name}</h2>
-                <p className="num">Round {w.ticket.round} · {weekendLabel(round)} · {track.name} · {w.laps} laps · {minutes(total)} of racing · {w.weather === 'rain' ? 'Rain expected' : 'Dry'}</p>
+                <p className="num wk-facts"><span>Round {w.ticket.round}, {weekendLabel(round)}, {track.name}</span><span>{w.laps} laps, {minutes(total)} of racing. {w.weather === 'rain' ? 'Rain expected.' : 'Dry.'}</span></p>
               </div>
             </div>
             <div className="sessions">

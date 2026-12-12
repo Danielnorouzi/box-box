@@ -11,6 +11,9 @@ import { rivalHelmet, DEFAULT_HELMET } from '../../lib/helmets';
 import { buzz } from '../../lib/haptics';
 import { corkPop } from '../../lib/sound';
 import { IconBack } from '../icons';
+import { debrief } from '../../sim/advice';
+import { balance, driverSkills, rndLevels, seasonCapLeft } from '../../store/derive';
+import { nextRound } from '../../data/calendar';
 
 const PodiumScene = lazy(() => import('./PodiumScene'));
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -27,7 +30,15 @@ function CountUp({ to }: { to: number }) {
 }
 
 export function ResultScreen({ r }: { r: RaceResult }) {
-  const { closeResult, driver, settings } = useRace();
+  const s = useRace();
+  const { closeResult, driver, settings } = s;
+  const next = nextRound();
+  const tips = debrief(r, {
+    qualified: !!s.weekends.find(w => w.id === r.weekendId)?.quali,
+    skills: driverSkills(s), credits: balance(s), capLeft: seasonCapLeft(s), levels: rndLevels(s),
+    nextTrackId: next.trackId, nextName: next.name.replace(' Grand Prix', ''),
+  });
+  const go = (tab: NonNullable<(typeof tips)[number]['tab']>) => { closeResult(); s.setTab(tab); };
   const reduce = useReducedMotion() ?? false;
   const round = roundById(r.roundId);
   const track = trackOf(r.trackId);
@@ -75,6 +86,19 @@ export function ResultScreen({ r }: { r: RaceResult }) {
           <div><dt>Strategy</dt><dd className="tyre-line">{r.tyres.map((t, i) => <i key={i} className="tyre-dot sm" style={{ '--tyre': TYRES[t].color } as React.CSSProperties}>{TYRES[t].label[0]}</i>)}</dd></div>
           <div><dt>Strikes</dt><dd>{r.strikes}</dd></div>
         </dl>
+        {tips.length > 0 && (
+          <section className="debrief" aria-labelledby="db-h">
+            <h2 id="db-h">Debrief</h2>
+            <ol>
+              {tips.map(t => (
+                <li key={t.id}>
+                  <p>{t.text}</p>
+                  {t.tab && <button className="btn btn-ghost small" onClick={() => go(t.tab!)}>{t.action}</button>}
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
         <button className="btn btn-primary btn-xl" onClick={closeResult}><IconBack />Back to the garage</button>
       </motion.section>
 

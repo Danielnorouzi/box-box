@@ -12,7 +12,8 @@ import { hash, rng } from '../../sim/rng';
 import { useTilt, askTiltPermission } from '../../hooks/useTilt';
 
 // Each Grand Prix prints in its own ink, like a real event's ticket run. Deep, print-like tones.
-const INKS = ['#b0322a', '#1f4f9c', '#1d6b4f', '#7a3e9d', '#b5651d', '#0f6b78', '#8c2f55', '#36507a'];
+// Printing inks: reds, blues, greens and earth tones. No purple or pink.
+const INKS = ['#b0322a', '#1f4f9c', '#1d6b4f', '#8a6a1f', '#b5651d', '#0f6b78', '#5c3a2a', '#36507a'];
 export const inkFor = (roundId: string) => INKS[hash(...[...roundId].map(c => c.charCodeAt(0))) % INKS.length];
 const serialSeed = (w: Weekend) => hash(...[...w.ticket.serial].map(c => c.charCodeAt(0)));
 
@@ -144,6 +145,7 @@ export function TicketFace({ w, stub = true, torn = false, stamped = false }: { 
             <small>{t.tier === 'General Admission' ? 'Your area' : 'Your grandstand'}</small>
           </div>
         </div>
+        {/* craft-allow: middle-dots (printed on the ticket itself, like a real admission ticket) */}
         <p className="tk-circuit">{track.name} · {track.place} · {track.lengthKm.toFixed(3)} km</p>
         <div className="tk-day"><b>Race Day – Sunday</b><span>{date}</span><em className="num">Gates {gates}</em></div>
         <dl className="tk-grid num">

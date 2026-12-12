@@ -134,14 +134,14 @@ export function Driver() {
         </Suspense></div>
         <div className="driver-card">
           <h1>{d.name}</h1>
-          <p className="num">#{d.number} · {d.code} · {DRIVER.archetypes[d.archetype].label} · {team.name}</p>
+          <p className="num">#{d.number} {d.code}, {DRIVER.archetypes[d.archetype].label.toLowerCase()} at {team.name}</p>
           <button className="btn btn-ghost small" onClick={() => setEditing(true)}>Edit driver and helmet</button>
           <ul className="skills">
             {SKILLS.map((k, i) => (
               <li key={k}>
                 <div className="skill-top"><b>{DRIVER.skills[k].label}</b><span className="num">{Math.round(skills[k] * 100)}</span></div>
                 <div className="skill-bar"><motion.div initial={{ scaleX: 0 }} animate={{ scaleX: skills[k] }} transition={{ delay: 0.1 + i * 0.06, duration: 0.7, ease }} /></div>
-                <small>{DRIVER.skills[k].blurb} {k === 'wet' ? 'Grows from swimming and racing in the rain.' : `Grows as you study, faster with ${Object.values(DRIVER.activities).find(a => a.skill === k)?.label.toLowerCase()}.`}</small>
+                <small>{DRIVER.skills[k].blurb} {k === 'wet' ? 'Grows from running outdoors and racing in the rain.' : `Grows as you study, faster with ${Object.values(DRIVER.activities).find(a => a.skill === k)?.label.toLowerCase()}.`}</small>
               </li>
             ))}
           </ul>

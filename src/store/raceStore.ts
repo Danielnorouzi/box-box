@@ -1,13 +1,13 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type {
-  ActiveRace, ActivityId, PartId, PlayerDriver, RaceEvent, RaceResult, Settings, Tab, TeamId, TyreId, Weekend,
+  ActiveRace, ActivityEntry, ActivityId, PartId, PlayerDriver, RaceEvent, RaceResult, Settings, Tab, TeamId, TyreId, Weekend,
 } from '../types';
 import { DRIVER, RND, TYRES, pointsFor, ABSENCE } from '../config/balance';
 import { nextRound, roundById } from '../data/calendar';
 import { deriveClock } from '../sim/clock';
 import { qualify, standings } from '../sim/race';
-import { capRemaining, creditsFor, dayKey, partCost } from '../sim/progression';
+import { capRemaining, creditsFor, dayKey, normActivity, partCost } from '../sim/progression';
 import { raceConfig, weatherFor, type CareerSnapshot } from '../sim/setup';
 import { gap } from '../lib/format';
 import { uid } from '../lib/id';
@@ -234,7 +234,7 @@ export const useRace = create<State>()(
     },
     {
       name: STORE_KEY,
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => idbStorage),
       partialize: s => {
         const out: Record<string, unknown> = {};
@@ -260,6 +260,10 @@ export const useRace = create<State>()(
               classification: ((h.classification as { code: string; teamId: TeamId; you: boolean; gap: string }[]) ?? []).map(c => ({ ...c, number: 0, dnf: c.gap === 'DNF' })),
             })),
           } as unknown as State;
+        }
+        if (version < 4 && Array.isArray(p.activity)) {
+          // Run replaced Swim
+          p.activity = (p.activity as ActivityEntry[]).map(e => ({ ...e, activity: normActivity(e.activity) }));
         }
         return p as unknown as State;
       },

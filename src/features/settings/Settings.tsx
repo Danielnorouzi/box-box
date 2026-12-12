@@ -59,7 +59,7 @@ export function Settings() {
       <section className="panel" aria-labelledby="g-set">
         <h3 id="g-set">3D quality</h3>
         <div className="seg" role="group" aria-label="3D quality">
-          {(['auto', 'high', 'low'] as const).map(q => <button key={q} aria-pressed={s.settings.quality === q} onClick={() => set({ quality: q })}><strong>{q === 'auto' ? 'Auto' : q === 'high' ? 'High' : 'Battery saver'}</strong><small>{q === 'auto' ? `This device: ${detectTier()}` : q === 'high' ? 'Shadows, full detail' : 'Lighter scenes'}</small></button>)}
+          {(['auto', 'high', 'low'] as const).map(q => <button key={q} aria-pressed={s.settings.quality === q} onClick={() => set({ quality: q })}><strong>{q === 'auto' ? 'Auto' : q === 'high' ? 'High' : 'Light'}</strong><small>{q === 'auto' ? `This device: ${detectTier()}` : q === 'high' ? 'Full detail' : 'Saves battery'}</small></button>)}
         </div>
       </section>
       <section className="panel" aria-labelledby="a-set">
@@ -71,7 +71,7 @@ export function Settings() {
       </section>
       <section className="panel" aria-labelledby="s-set">
         <h3 id="s-set">Sync between devices</h3>
-        <p className="panel-intro">Run the small server in <code>server/</code>, then use the same address and key on each device. Everything merges; nothing is overwritten.</p>
+        <p className="panel-intro">Use the same address and key on your phone and computer. Races, upgrades and training from each device are combined; nothing is overwritten. The README explains how to run a sync server.</p>
         <div className="field-row"><label className="label" htmlFor="surl">Server address</label><input id="surl" className="field" inputMode="url" placeholder="https://sync.example.com" value={s.settings.syncUrl} onChange={e => set({ syncUrl: e.target.value.trim() })} /></div>
         <div className="field-row"><label className="label" htmlFor="skey">Sync key</label><div className="inline"><input id="skey" className="field mono" value={s.settings.syncKey} placeholder="At least 16 characters" onChange={e => set({ syncKey: e.target.value.trim() })} spellCheck={false} /><button className="btn btn-ghost small" onClick={() => set({ syncKey: newKey() })}>New key</button></div></div>
         <div className="setting-actions">
