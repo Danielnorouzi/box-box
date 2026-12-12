@@ -67,7 +67,8 @@ export function RaceScreen({ race }: { race: ActiveRace }) {
     const t = window.setTimeout(() => cr.stop(3), 1800);
     return () => clearTimeout(t);
   }, [c.phase]);
-  useEffect(() => () => crowdRef.current?.stop(0.5), []);
+  // leaving the race screen (or React's dev double-mount) stops the crowd and forgets it, so a new one can start
+  useEffect(() => () => { crowdRef.current?.stop(0.5); crowdRef.current = null; }, []);
 
   // ── Laps, sectors, tyres
   const lapPos = c.focusMs / cfg.lapMs;

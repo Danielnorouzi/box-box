@@ -25,11 +25,13 @@ export function lightBeep(n: number) {
   const f = c.createBiquadFilter();
   f.type = 'lowpass';
   f.frequency.value = 2400;
+  // the light's tone only: a high-pass removes the low thump the hard square-wave onset makes
+  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 300;
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(0.11 + n * 0.008, t + 0.008);
   g.gain.setValueAtTime(0.11 + n * 0.008, t + 0.16);
   g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
-  osc.connect(f).connect(g).connect(c.destination);
+  osc.connect(f).connect(hp).connect(g).connect(c.destination);
   osc.start(t);
   osc.stop(t + 0.26);
 }
@@ -242,43 +244,81 @@ export function scanBeep() {
 }
 
 /**
- * Grandstand crowd: a murmur (noise shaped around voice frequencies, slowly breathing) with swells of cheering.
- * Returns a handle to swell it and to fade it out, e.g. at lights out.
+ * Grandstand crowd. Two layers, both kept to the voice band (no hiss above ~3 kHz):
+ * - the murmur: noise through two voice-band filters, its level wobbling at syllable rate from a slow random
+ *   signal, which is what turns static into "many people talking";
+ * - cheers: a swell of detuned "aah" voices (sawtooth through vowel formants, with vibrato) over a voiced roar.
+ * Returns a handle to cheer and to fade out, e.g. after lights out.
  */
-export function crowd(level = 0.5) {
+export function crowd(level = 0.6) {
   const c = unlock();
   if (!c) return null;
   const t = c.currentTime;
-  const out = c.createGain(); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.09 * level, t + 2.5);
-  out.connect(c.destination);
+  const out = c.createGain();
+  out.gain.setValueAtTime(0.0001, t);
+  out.gain.exponentialRampToValueAtTime(0.17 * level, t + 2.5); // a bed under everything else
+  const comp = c.createDynamicsCompressor();
+  comp.threshold.value = -18; comp.ratio.value = 3;
+  const master = c.createGain(); // fades both layers at the end
+  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 140; // a grandstand has no sub-bass
+  out.connect(comp);
+  comp.connect(hp).connect(master).connect(c.destination);
+
+  // murmur
   const src = c.createBufferSource(); src.buffer = noiseBuffer(c, 4); src.loop = true;
-  // voices sit around 300 Hz to 3 kHz; two bands give the murmur some body
-  const b1 = c.createBiquadFilter(); b1.type = 'bandpass'; b1.frequency.value = 550; b1.Q.value = 0.8;
-  const b2 = c.createBiquadFilter(); b2.type = 'bandpass'; b2.frequency.value = 1700; b2.Q.value = 1.1;
-  const g2 = c.createGain(); g2.gain.value = 0.45;
-  // a slow breath in the level, so it never sounds like static
-  const lfo = c.createOscillator(); lfo.frequency.value = 0.13;
-  const lfoG = c.createGain(); lfoG.gain.value = 0.25;
-  const body = c.createGain(); body.gain.value = 1;
-  lfo.connect(lfoG).connect(body.gain);
-  src.connect(b1).connect(body); src.connect(b2).connect(g2).connect(body);
-  body.connect(out);
-  src.start(t); lfo.start(t);
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
+  const b1 = c.createBiquadFilter(); b1.type = 'bandpass'; b1.frequency.value = 520; b1.Q.value = 0.9;
+  const b2 = c.createBiquadFilter(); b2.type = 'bandpass'; b2.frequency.value = 1350; b2.Q.value = 1.2;
+  const g2 = c.createGain(); g2.gain.value = 0.6;
+  const babble = c.createGain(); babble.gain.value = 0.7;
+  src.connect(lp); lp.connect(b1).connect(babble); lp.connect(b2).connect(g2).connect(babble);
+  // syllable-rate wobble: a second noise, low-passed to ~7 Hz, rides the murmur's level
+  const mod = c.createBufferSource(); mod.buffer = noiseBuffer(c, 4); mod.loop = true;
+  const modLp = c.createBiquadFilter(); modLp.type = 'lowpass'; modLp.frequency.value = 7;
+  const modG = c.createGain(); modG.gain.value = 3.5;
+  mod.connect(modLp).connect(modG).connect(babble.gain);
+  babble.connect(out);
+  src.start(t); mod.start(t);
+
   const cheer = (strength = 1) => {
     const n = c.currentTime;
-    const s = c.createBufferSource(); s.buffer = noiseBuffer(c, 3);
-    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.6;
-    bp.frequency.setValueAtTime(900, n); bp.frequency.linearRampToValueAtTime(1500, n + 0.8);
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, n);
-    g.gain.exponentialRampToValueAtTime(0.06 * strength * level, n + 0.5); g.gain.exponentialRampToValueAtTime(0.0001, n + 2.8);
-    s.connect(bp).connect(g).connect(c.destination); s.start(n);
+    const env = c.createGain();
+    env.gain.setValueAtTime(0.0001, n);
+    env.gain.exponentialRampToValueAtTime(0.42 * strength * level, n + 0.45);
+    env.gain.setValueAtTime(0.42 * strength * level, n + 0.9);
+    env.gain.exponentialRampToValueAtTime(0.0001, n + 3.2);
+    env.connect(comp); // cheers ride over the murmur rather than through its fader
+    // vowel "aah": formants near 750 Hz and 1200 Hz
+    const f1 = c.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 750; f1.Q.value = 4;
+    const f2 = c.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 1200; f2.Q.value = 5;
+    const voices = c.createGain(); voices.gain.value = 0.9;
+    f1.connect(voices); f2.connect(voices); voices.connect(env);
+    const vib = c.createOscillator(); vib.frequency.value = 5.2;
+    const vibG = c.createGain(); vibG.gain.value = 7;
+    vib.connect(vibG);
+    for (let i = 0; i < 10; i++) {
+      const o = c.createOscillator(); o.type = 'sawtooth';
+      const f0 = 170 + Math.random() * 260; // men's and women's voices
+      o.frequency.setValueAtTime(f0 * 0.92, n); o.frequency.linearRampToValueAtTime(f0 * 1.06, n + 0.6); o.frequency.linearRampToValueAtTime(f0 * 0.97, n + 2.8);
+      vibG.connect(o.frequency);
+      const og = c.createGain(); og.gain.value = 0.06;
+      o.connect(og); og.connect(f1); og.connect(f2);
+      o.start(n + Math.random() * 0.25); o.stop(n + 3.3);
+    }
+    vib.start(n); vib.stop(n + 3.3);
+    // the roar under it: voice-band noise
+    const r = c.createBufferSource(); r.buffer = noiseBuffer(c, 3.4);
+    const rlp = c.createBiquadFilter(); rlp.type = 'lowpass'; rlp.frequency.value = 2400;
+    const rbp = c.createBiquadFilter(); rbp.type = 'bandpass'; rbp.frequency.value = 950; rbp.Q.value = 0.8;
+    const rg = c.createGain(); rg.gain.value = 0.8;
+    r.connect(rlp).connect(rbp).connect(rg).connect(env); r.start(n);
   };
   return {
     cheer,
     stop: (fade = 1.5) => {
       const n = c.currentTime;
-      out.gain.cancelScheduledValues(n); out.gain.setValueAtTime(out.gain.value, n); out.gain.exponentialRampToValueAtTime(0.0001, n + fade);
-      setTimeout(() => { try { src.stop(); lfo.stop(); } catch { /* already stopped */ } }, fade * 1000 + 100);
+      master.gain.cancelScheduledValues(n); master.gain.setValueAtTime(1, n); master.gain.exponentialRampToValueAtTime(0.0001, n + fade);
+      setTimeout(() => { try { src.stop(); mod.stop(); } catch { /* already stopped */ } }, fade * 1000 + 100);
     },
   };
 }
