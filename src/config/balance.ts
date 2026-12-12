@@ -222,3 +222,28 @@ export const PIT_SCALE = {
 };
 
 export const RIVAL_TYRES = { wearPerLap: 0.0004 }; // same wear model as yours, so fresh tyres can undercut
+
+/** Things that happen during a race: a safety car and a passing shower. Both are rolled from the race seed. */
+export const RACE_EVENTS = {
+  safetyCarChance: 0.25, // per race of at least scMinLaps (balance:check: more often stalls title fights)
+  scMinLaps: 6,
+  scWindow: [0.25, 0.7] as [number, number], // share of race distance where it can come out
+  scLaps: 1.5, // race laps it stays out
+  scGapKeep: 0.5, // share of each gap left once the field has bunched up behind it
+  scPitCost: 0.5, // a stop under the safety car costs this share of a normal one
+  showerChanceMult: 0.9, // × the circuit's rain chance, for races that start dry
+  showerMinLaps: 6,
+  showerWindow: [0.35, 0.75] as [number, number],
+  slickInRain: 0.035, // pace lost on slicks in the wet
+  interInDry: 0.012, // and on intermediates on a dry track
+  rivalReactLaps: 0.6, // rivals box for inters this long after the rain starts
+};
+
+/** The first lap after a stop is on cold tyres. */
+export const OUT_LAP = { cold: 0.004 };
+
+/** New players: your team's pace gap starts smaller and grows to its full size over the first races. */
+export const ROOKIE = { races: 8, start: 0.55 };
+
+/** Car setup chosen in practice. Pays most when it matches the circuit (downforce vs top speed). */
+export const SETUP = { max: 0.0016, values: { downforce: 0.2, balanced: 0.5, speed: 0.8 } };

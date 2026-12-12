@@ -42,7 +42,7 @@ export interface Weekend {
   createdAt: number;
   ticket: TicketInfo;
   rippedAt?: number;
-  practice?: { plan: string; doneAt: number };
+  practice?: { plan: string; doneAt: number; setup?: Setup };
   quali?: { grid: number; focusMs: number; aborted: boolean; lapF1Ms: number; doneAt: number };
 }
 
@@ -56,6 +56,9 @@ export type RaceEvent =
   | { type: 'retire'; t: number };
 
 /** Everything the sim needs, frozen at lights out so replays are deterministic. */
+/** Car setup from practice: wing level for the circuit. */
+export type Setup = 'downforce' | 'balanced' | 'speed';
+
 export interface RaceConfig {
   weekendId: string;
   roundId: string;
@@ -71,6 +74,7 @@ export interface RaceConfig {
   season?: number; // season number, seeds each team's development and form
   you: { code: string; number: number; carPace: number; skills: Record<SkillId, number>; reliability: number };
   plan?: string;
+  setup?: Setup;
 }
 
 export interface ActiveRace {

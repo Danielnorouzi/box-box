@@ -4,6 +4,7 @@ import { LADDER } from '../src/config/balance';
 const QUALI_MIN = 5;
 import { RND } from '../src/config/balance';
 import { deriveClock } from '../src/sim/clock';
+import { racePlan } from '../src/sim/events';
 import { needsStop, qualify, standings, overtakeCharges } from '../src/sim/race';
 import { PARTS, contractOffers, creditsFor, partCost, partGain, emptyLevels, dayKey } from '../src/sim/progression';
 import { raceConfig, lapMsFor, weatherFor, type CareerSnapshot } from '../src/sim/setup';
@@ -37,14 +38,20 @@ function run(seed: number) {
     const cfg = { ...base, gridSlot: q.grid };
     const ev: RaceEvent[] = [{ type: 'start', t: 0 }];
     let clockT = 0;
-    if (needsStop(cfg)) {
-      clockT = Math.round(laps / 2) * lapMs;
-      ev.push({ type: 'pit_in', t: clockT }, { type: 'pit_out', t: clockT + 180_000, tyre: 'hard' });
+    // Follow the engineer: box for inters when a shower comes, otherwise make the mandatory stop under the
+    // safety car if there is one in the window, else at half distance.
+    const plan = racePlan(cfg);
+    const rainStop = plan.shower !== null && plan.shower < laps - 1;
+    const scStop = plan.sc && plan.sc.from > laps * 0.25 && plan.sc.from < laps * 0.75 ? plan.sc.from + 0.3 : null;
+    const stopLap = rainStop ? plan.shower! + 0.3 : needsStop(cfg) ? scStop ?? Math.round(laps / 2) : null;
+    if (stopLap !== null) {
+      clockT = Math.round(stopLap * lapMs);
+      ev.push({ type: 'pit_in', t: clockT }, { type: 'pit_out', t: clockT + 180_000, tyre: rainStop ? 'inter' : 'hard' });
     }
     // Overtake Mode: use a charge as soon as one is available, lap by lap.
     const race = { id: 'r', config: cfg, events: ev, updatedAt: 0 };
     for (let l = 1; l < laps; l++) {
-      const shift = needsStop(cfg) && l >= Math.round(laps / 2) ? 180_000 : 0;
+      const shift = stopLap !== null && l >= stopLap ? 180_000 : 0;
       const at = l * lapMs + shift + 1000;
       const c = deriveClock({ ...race, events: [...ev].sort((a, b) => a.t - b.t) }, at);
       if (c.phase === 'green' && overtakeCharges(cfg, c).available > 0 && overtakeCharges(cfg, c).left > 0) ev.push({ type: 'om', t: at });
